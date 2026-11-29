@@ -1,7 +1,7 @@
 """Full pipeline on synthetic data (CPU): index -> traj -> check-frame -> feat-* -> heads.
 
-It uses the real CamFormer code with random weights, so it needs a clone of their repository (the
-CAMFORMER_REPO variable, or ext/seeing_without_pixels at the repo root), and EgoVLP with a smaller architecture.
+It uses the real CamFormer code with random weights, so it needs their repository: the submodule in
+third_party/seeing_without_pixels, or another clone given in CAMFORMER_REPO. EgoVLP runs with a smaller architecture.
 """
 
 import json
@@ -13,7 +13,7 @@ import pandas as pd
 import pytest
 from scipy.spatial.transform import Rotation
 
-REPO = Path(os.environ.get("CAMFORMER_REPO", Path(__file__).resolve().parents[2] / "ext" / "seeing_without_pixels"))
+REPO = Path(os.environ.get("CAMFORMER_REPO", Path(__file__).resolve().parents[2] / "third_party" / "seeing_without_pixels"))
 FPS_VIDEO = 30
 DUR = 10.0
 X_TRUE = Rotation.from_euler("y", 90, degrees=True).as_matrix()  # camera -> device of the fake Aria

@@ -3,9 +3,9 @@ requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "cascade"
+name = "look-when-you-need"
 version = "0.2.0"
-description = "DL4CV: a variable-cost cascade CamFormer -> TimeSformer-EgoVLP on Ego-Exo4D"
+description = "Look When You Need: camera trajectories decide when to turn on pixels (DL4CV project, Bocconi 2026)"
 requires-python = ">=3.9"
 
 [project.optional-dependencies]

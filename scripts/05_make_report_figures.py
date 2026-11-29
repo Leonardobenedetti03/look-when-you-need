@@ -69,7 +69,7 @@ def figure2_data(run: Path) -> pd.DataFrame:
 
 
 def ranking_curve(run: Path) -> pd.DataFrame:
-    """The grey line: escalate the r% of takes with the highest threshold score, for r = 0..100."""
+    """The grey line: escalate the r% of takes with the highest calibrated risk of the threshold gate, r = 0..100."""
     cv = pd.read_csv(run / "curves.csv")
     cv = cv[cv.scorer == "thr_maxprob"].copy()
     cv["compute_pct"] = 100 * cv.cost_frac_L1

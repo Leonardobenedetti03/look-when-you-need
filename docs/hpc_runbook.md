@@ -1,7 +1,8 @@
 # HPC runbook
 
 How we ran the two GPU/CPU-heavy steps on the Bocconi cluster (SLURM). The commands below are the ones in `hpc/`.
-Steps 2 to 4 of the README do not need the cluster: they run on a laptop from the files in `results/`.
+Steps 2, 4 and 5 of the README do not need the cluster: they run on a laptop, the last two from the files in
+`results/`.
 
 Personal values (account, user paths) never go in git. Each settings file reads a `.local.sh` twin first, which git
 ignores, and keeps every variable already set there:
@@ -28,9 +29,12 @@ in Leo's and Jacopo's homes and was only read from there.
 1. **Clone.** The cluster has its own deploy key for this repository. Clone with the submodules:
 
    ```bash
-   git clone --recurse-submodules <url-of-cascade-v2> ~/cascade-v2
+   git clone --recurse-submodules https://github.com/Leonardobenedetti03/look-when-you-need.git ~/cascade-v2
    cd ~/cascade-v2
    ```
+
+   On our accounts the clone keeps the folder name `cascade-v2`, the old name of the repository, which is also the
+   default `REPO_DIR` in `hpc/env.sh`.
 
    We changed code only on the Mac, with green CI, and then ran `git pull --ff-only` on the cluster.
 
@@ -87,7 +91,8 @@ RUN_NAME=official_v2 hpc/features_submit.sh \
 ```
 
 The heads job exits with code 3 if the pre-registered check on CamFormer fails, and then nothing downstream starts.
-At the very end, once, the predictions on the official test split (we ran this as job 770706, N34):
+At the very end, once, the predictions on our test half of the official val (142 takes; we ran this as job 770706,
+N34):
 
 ```bash
 python scripts/01_extract_features.py heads --eval-test \

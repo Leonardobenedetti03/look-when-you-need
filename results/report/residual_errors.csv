@@ -1,0 +1,4 @@
+take_name,session,label,repeat,outer_fold,sent_to_egovlp,camformer_pred,camformer_p_max,risk,conservative_risk,egovlp_pred
+georgiatech_bike_06_2,georgiatech_bike_06,Bike repair,0,3,False,Cooking,0.977813,0.018668,0.044998,Bike repair
+georgiatech_bike_06_2,georgiatech_bike_06,Bike repair,1,2,False,Cooking,0.995356,0.004122,0.014557,Bike repair
+georgiatech_bike_06_6,georgiatech_bike_06,Bike repair,1,2,False,Cooking,0.993211,0.006232,0.019537,Bike repair

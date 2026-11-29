@@ -1,7 +1,7 @@
 # Decision log
 
 This is the record of every methodological change and every non-obvious choice we made while rebuilding the
-project, written as we went. The "Deviations from the original plan" paragraph of the report is based on it.
+project, written as we went.
 
 How to read it:
 
@@ -872,4 +872,30 @@ the first evaluation (C17). This table maps the old hashes to the new ones:
 | C28 | `853057e` | `6cee536` |
 | C29 | `d16dc05` | `243ff94` |
 | C30 | `5df9d88` | `64736b1` |
+
+**N45 — C32: final review before the submission (29/11).** We read the repository from the outside, against the
+report, the slides and the course rules. No logic changed.
+- `README.md` rewritten and reordered: the main result first, then what runs without the data, our subset (two
+  halves of 992 and 281 takes; the list of takes is in `results/features/official_v2/heads/`), step 1 with only
+  `--set window.n_windows=5` (the identity rotation is already the default, and the old `$SET` variable was not split
+  into words by zsh), `heads --eval-test` described as scoring our test half of the official val (142 takes), not the
+  official test split, and the GMAC recount on another machine (0.1226 and 92.42 with torch 2.8 on a CPU, against
+  0.1216 and 92.43 on the cluster). The map from report sections to code is complete, and the names of the rules and
+  subsets that appear in the result files are explained.
+- `results/README.md`: the files of `features/official_v2/`, the two ways compute is expressed, `report/residual_errors.md`.
+- `tests/features/test_pipeline.py` looked for CamFormer in `ext/seeing_without_pixels`, a path from before the
+  submodule went to `third_party/`, so its 5 end-to-end tests were skipped on our machines and in the CI. The default
+  is now the submodule, and pytest gives 121 passed and 1 skipped (it was 116 and 6). Apart from comments and
+  docstrings, this is the only change to an existing Python file.
+- New `scripts/07_list_residual_errors.py`, which only reads `results/`: the takes the cascade still gets wrong at
+  β = 0.05 and what the gate did with each of CamFormer's errors, into `results/report/residual_errors.{csv,md}`. It
+  finds 3 take–repeat pairs, all from session `georgiatech_bike_06`, Bike repair predicted as Cooking, as in
+  Section 5.2 of the report.
+- Docstring of `ranking_curve` in script 05: the grey line of Figure 2 ranks the takes by the calibrated risk of the
+  threshold gate, as `curves.csv` does, not by the raw score.
+- The repository was renamed from `cascade-v2` to `look-when-you-need`, the title of the project, and the `name` and
+  `description` in `pyproject.toml` follow it. The package folder `src/cascade/` keeps its name: renaming it would
+  change every import. GitHub redirects the old links.
+- In this file, the first paragraph no longer mentions a "Deviations from the original plan" paragraph, which the final
+  report does not have.
 
