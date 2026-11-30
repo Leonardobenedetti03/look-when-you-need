@@ -1,10 +1,10 @@
-"""Common arguments and the context of one pipeline stage.
+"""Common arguments and the context of one stage, for scripts/02_count_gmac.py and scripts/03_nested_cv.py.
 
 Every script does::
 
-    parser = stage_parser(__doc__, shards=True)
+    parser = stage_parser(__doc__)
     args = parser.parse_args(argv)
-    ctx = open_stage(args, "10_frames")
+    ctx = open_stage(args, "40_cost")
 
 ``ctx`` holds the config, the run_dir, the stage folder, the labels and the logger.
 With ``--synthetic`` the data root becomes ``<run_dir>/synthetic_data``, and the fake dataset is
@@ -37,19 +37,19 @@ def stage_parser(doc: Optional[str], *, shards: bool = False) -> argparse.Argume
         action="append",
         default=[],
         type=Path,
-        help="YAML aggiuntivo (ripetibile), es. configs/ablations/window_4s.yaml",
+        help="extra YAML (repeatable), e.g. configs/gate_v2_n38_cal.yaml",
     )
     p.add_argument(
         "--set",
         dest="overrides",
         action="append",
         default=[],
-        metavar="CHIAVE=VALORE",
-        help="override puntuale, es. --set data.window_s=16",
+        metavar="KEY=VALUE",
+        help="single override, e.g. --set data.window_s=16",
     )
-    p.add_argument("--run-name", type=str, default=None, help="default: run_name della config")
-    p.add_argument("--synthetic", action="store_true", help="usa dati sintetici generati al volo")
-    p.add_argument("--overwrite", action="store_true", help="rifà gli output già presenti")
+    p.add_argument("--run-name", type=str, default=None, help="default: run_name of the config")
+    p.add_argument("--synthetic", action="store_true", help="use synthetic data generated on the fly")
+    p.add_argument("--overwrite", action="store_true", help="redo outputs that already exist")
     p.add_argument("--log-level", type=str, default="INFO")
     if shards:
         p.add_argument("--shard-id", type=int, default=0)
@@ -80,37 +80,36 @@ class StageContext:
 
     @property
     def cam_seed(self) -> int:
-        """CamFormer fine-tuning seed. It identifies the outputs of 20, 35, 45 and 50."""
+        """CamFormer fine-tuning seed (first pipeline, not used in the report)."""
         s = self.cfg.camformer.seed
         return self.cfg.seed if s is None else int(s)
 
     @property
     def traj_tag(self) -> str:
-        """Trajectory rate (ablation B4). It identifies the outputs of 40."""
+        """Trajectory rate, used in the name of the folder of step 2 (``40_cost/hz20``)."""
         return f"hz{self.cfg.data.traj_fps:g}"
 
     @property
     def cam_tag(self) -> str:
-        """L0 variant = fine-tuning seed + trajectory rate. It identifies the outputs of 20, 35, 45 and 50
-        (3 seeds and the frame-rate ablation in the same run)."""
+        """CamFormer variant = fine-tuning seed + trajectory rate (first pipeline, not used in the report)."""
         return f"seed{self.cam_seed}_{self.traj_tag}"
 
     @property
     def l1_tag(self) -> str:
-        """Source of L1: always ``probe`` (25 + logistic regression); we do not carry over the fine-tuning (M12)."""
+        """Source of the EgoVLP head (first pipeline, not used in the report)."""
         return self.cfg.heads.source
 
     @property
     def variant_tag(self) -> str:
-        """Identity of a cascade, i.e. the L0 variant. It identifies the outputs of 35, 45 and 50."""
+        """Identity of a cascade, i.e. the CamFormer variant (first pipeline, not used in the report)."""
         return self.cam_tag
 
     def seed_dir(self, stage: str) -> Path:
-        """Folder of the L0 variant (stage 20)."""
+        """Folder of a CamFormer variant (first pipeline, not used in the report)."""
         return self.run_dir / stage / self.cam_tag
 
     def variant_dir(self, stage: str) -> Path:
-        """Folder of the full variant (stages 35, 45, 50)."""
+        """Folder of a cascade variant (first pipeline, not used in the report)."""
         return self.run_dir / stage / self.variant_tag
 
     def l1_dir(self) -> Path:
@@ -118,7 +117,7 @@ class StageContext:
 
     @property
     def clips_path(self) -> Path:
-        """Clip table (scenario): ``data/clips.csv``, written by stage 00."""
+        """Clip table ``data/clips.csv`` (first pipeline, not used in the report)."""
         return self.run_dir / "data" / "clips.csv"
 
     def read_clips(self):
@@ -135,7 +134,7 @@ class StageContext:
             return False
         if manifest.is_done(self.run_dir, self.name, self.cfg_dict, outs, part=part):
             self.log.info(
-                "già completato con questa config, salto (--overwrite per rifarlo): %s%s",
+                "already completed with this config, skipping (--overwrite to redo it): %s%s",
                 self.name,
                 f" [{part}]" if part else "",
             )
@@ -173,7 +172,7 @@ def open_stage(args: argparse.Namespace, name: str, *, make_stage_dir: bool = Tr
     shard_id = getattr(args, "shard_id", 0)
     num_shards = getattr(args, "num_shards", 1)
     if not 0 <= shard_id < num_shards:
-        raise ValueError(f"shard-id {shard_id} fuori da [0, {num_shards})")
+        raise ValueError(f"shard-id {shard_id} outside [0, {num_shards})")
     suffix = f".shard{shard_id:03d}of{num_shards:03d}" if num_shards > 1 else ""
     log = setup_logging(rdir / "logs" / f"{name}{suffix}.log", args.log_level)
     stage_dir = rdir / name
@@ -181,12 +180,12 @@ def open_stage(args: argparse.Namespace, name: str, *, make_stage_dir: bool = Tr
         stage_dir.mkdir(parents=True, exist_ok=True)
     data_root = rdir / "synthetic_data" if args.synthetic else paths.data_root()
     scenario_labels = load_labels()
-    labels = scenario_labels  # in v2 the task is always the scenario (M12)
+    labels = scenario_labels  # the task is always the scenario
     set_seed(cfg.seed)
     dump_config(cfg, rdir / "configs" / f"{name}{suffix}.yaml")
     commit = git_commit()
     log.info(
-        "stadio %s | run_dir=%s | data_root=%s | synthetic=%s | commit=%s",
+        "stage %s | run_dir=%s | data_root=%s | synthetic=%s | commit=%s",
         name,
         rdir,
         data_root,

@@ -68,7 +68,7 @@ def dominant_frequency(x: np.ndarray, fps: float):
 def motion_features(poses: np.ndarray, fps: float, vertical_axis: int = 2) -> Dict[str, float]:
     poses = np.asarray(poses, dtype=np.float64)
     if poses.ndim != 2 or poses.shape[1] != 7:
-        raise ValueError(f"attese pose [N, 7], trovate {poses.shape}")
+        raise ValueError(f"expected poses [N, 7], found {poses.shape}")
     if len(poses) < MIN_SAMPLES:
         return {k: float("nan") for k in MOTION_FEATURES}
     pos = poses[:, :3]

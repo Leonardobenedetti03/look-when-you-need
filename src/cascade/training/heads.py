@@ -1,4 +1,4 @@
-"""Linear heads on the frozen embeddings (stage ``heads``), with the same protocol for both models.
+"""Linear heads on the frozen embeddings (the ``heads`` stage of step 1), with the same protocol for both models.
 
 One row = one take (embedding averaged over its windows). For each train fold k:
 - fit on the train takes with fold != k and a class in the head (Music and Bouldering are left out):
@@ -90,7 +90,7 @@ def fit_head(X, y, groups, n_classes: int, hcfg: dict, seed: int):
                 best, best_C, best_oof = score, C, oof
         T = fit_temperature(best_oof, yc)
     else:
-        log.warning("CV interna saltata (nessuna classe con 2 gruppi): C=%g, T=1", best_C)
+        log.warning("inner CV skipped (no class with 2 groups): C=%g, T=1", best_C)
     model = _fit(_model(best_C, hcfg["max_iter"], hcfg["class_weight"], seed), X, y)
     return model, best_C, T
 
@@ -122,7 +122,7 @@ def cross_fit(X: np.ndarray, takes: pd.DataFrame, n_classes: int, hcfg: dict, se
         hy = y[held]
         acc = float((probs[held].argmax(1)[hy >= 0] == hy[hy >= 0]).mean()) if (hy >= 0).any() else float("nan")
         rows.append({"fold": int(k), "C": C, "T": T, "n_fit": int(fit.sum()), "n_oof": int(held.sum()), "oof_acc": acc, "classes_missing_in_fit": missing})
-        log.info("fold %d: C=%g T=%.3f n_fit=%d acc OOF=%.4f mancanti=%s", k, C, T, fit.sum(), acc, missing)
+        log.info("fold %d: C=%g T=%.3f n_fit=%d OOF acc=%.4f missing=%s", k, C, T, fit.sum(), acc, missing)
     if ens:
         probs[ev] = np.mean(ens, axis=0)
         source[ev] = "fold_ensemble"
@@ -181,7 +181,7 @@ def _bacc(y: np.ndarray, p: np.ndarray, keep: List[int]) -> float:
 
 
 def bacc_ci(df: pd.DataFrame, classes: List[str], split: str, min_takes: int, n_boot: int, level: float, seed: int = 0) -> Optional[Tuple[float, float]]:
-    """Bootstrap interval of the balanced accuracy, resampling SESSIONS (takes of the same session are not
+    """Bootstrap interval of the balanced accuracy, resampling sessions (takes of the same session are not
     independent). Classes as in :func:`metrics`."""
     d = df[(df.split == split) & (df.label_idx >= 0) & df.pred.notna()]
     if d.empty:
@@ -215,12 +215,12 @@ def preregistered_check(df: pd.DataFrame, classes: List[str], ccfg: dict, hcfg: 
     """
     split = ccfg["split"]
     if split == "test":
-        raise ValueError("check.split = test non è ammesso: il test resta sigillato")
+        raise ValueError("check.split = test is not allowed: the test stays sealed")
     if ccfg["min_bacc"] is None:
-        raise ValueError("check.min_bacc non fissato: scriverlo nel registro e nella config PRIMA della run")
+        raise ValueError("check.min_bacc not set: write it in the decision log and in the config before the run")
     m = metrics(df, classes, split, hcfg["min_takes_metric"])
     if m is None:
-        raise ValueError(f"nessuna take valutabile nello split {split!r} (con official_val.mode = all_test usare check.split = train)")
+        raise ValueError(f"no take to evaluate in split {split!r} (with official_val.mode = all_test use check.split = train)")
     ci = bacc_ci(df, classes, split, hcfg["min_takes_metric"], hcfg["n_boot"], hcfg["ci_level"])
     chance = 1.0 / len(m["bacc_classes"])
     tr = metrics(df, classes, "train", 1)

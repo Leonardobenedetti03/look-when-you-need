@@ -1,13 +1,12 @@
 """Compute cost (GMACs) of the cascade.
 
-Cost model per sample:
-
-- CamFormer (stage 1 of the cascade) and the gate **always** run;
-- TimeSformer-EgoVLP (stage 2) runs only on the escalated samples.
-
-So the mean cost per sample, with an escalation share ``f``, is::
+CamFormer and the gate run on every sample; EgoVLP runs only on the escalated ones. So the mean cost per
+sample, with an escalation share ``f``, is::
 
     gmacs = gmacs_s1 + gate_gmacs + f * gmacs_s2
+
+where s1 is CamFormer and s2 is EgoVLP. ``scripts/02_count_gmac.py`` uses the functions below to measure the
+GMACs of each model; the cost in the report is computed from those values in ``metrics.cost_vs_egovlp_rows``.
 
 All functions are pure (numpy, no I/O).
 """
@@ -26,7 +25,7 @@ _REL_TOL = 1e-9
 def _check_non_negative(**costs: float) -> None:
     for name, value in costs.items():
         if not math.isfinite(value) or value < 0:
-            raise ValueError(f"{name} deve essere finito e >= 0, ricevuto {value!r}")
+            raise ValueError(f"{name} must be finite and >= 0, got {value!r}")
 
 
 def macs_to_gmacs(macs: float) -> float:
@@ -44,17 +43,17 @@ def cascade_gmacs(
     """Mean cost per sample of the cascade, in GMACs.
 
     Args:
-        escalated: 1D boolean (or 0/1) array, True if the sample goes to stage 2.
+        escalated: 1D boolean (or 0/1) array, True if the sample goes to EgoVLP.
         gmacs_s1: cost per sample of CamFormer.
-        gmacs_s2: cost per sample of TimeSformer-EgoVLP.
+        gmacs_s2: cost per sample of EgoVLP.
         gate_gmacs: cost per sample of the gate.
     """
     _check_non_negative(gmacs_s1=gmacs_s1, gmacs_s2=gmacs_s2, gate_gmacs=gate_gmacs)
     esc = np.asarray(escalated)
     if esc.ndim != 1 or esc.size == 0:
-        raise ValueError("escalated deve essere un array 1D non vuoto")
+        raise ValueError("escalated must be a non-empty 1D array")
     if not np.isin(esc, (0, 1)).all():
-        raise ValueError("escalated deve contenere solo valori booleani/0-1")
+        raise ValueError("escalated must contain only booleans or 0/1")
     frac = float(esc.astype(bool).mean())
     return gmacs_s1 + gate_gmacs + frac * gmacs_s2
 
@@ -69,16 +68,16 @@ def max_escalations(
     """Largest number of samples (out of ``n``) we can escalate while staying within the mean budget.
 
     Raises:
-        ValueError: if the budget is below the minimum cost (stage 1 + gate), which is paid on every
+        ValueError: if the budget is below the minimum cost (CamFormer + gate), which is paid on every
             sample anyway.
     """
     _check_non_negative(gmacs_s1=gmacs_s1, gmacs_s2=gmacs_s2, gate_gmacs=gate_gmacs)
     if n <= 0:
-        raise ValueError(f"n deve essere > 0, ricevuto {n}")
+        raise ValueError(f"n must be > 0, got {n}")
     base = gmacs_s1 + gate_gmacs
     tol = _REL_TOL * max(1.0, abs(budget_gmacs))
     if budget_gmacs < base - tol:
-        raise ValueError(f"budget {budget_gmacs} GMACs sotto il costo minimo {base} GMACs (stadio 1 + gate)")
+        raise ValueError(f"budget {budget_gmacs} GMACs below the minimum cost {base} GMACs (CamFormer + gate)")
     if gmacs_s2 == 0:
         return n
     k = math.floor(n * (budget_gmacs - base) / gmacs_s2 + _REL_TOL * n)
@@ -86,14 +85,14 @@ def max_escalations(
 
 
 def relative_cost(gmacs: float, gmacs_reference: float) -> float:
-    """Cost relative to a reference (e.g. TimeSformer alone): ``gmacs / gmacs_reference``."""
+    """Cost relative to a reference (e.g. EgoVLP alone): ``gmacs / gmacs_reference``."""
     _check_non_negative(gmacs=gmacs, gmacs_reference=gmacs_reference)
     if gmacs_reference == 0:
-        raise ValueError("gmacs_reference deve essere > 0")
+        raise ValueError("gmacs_reference must be > 0")
     return gmacs / gmacs_reference
 
 
-# Measuring the cost (stage 40)
+# Measuring the cost (scripts/02_count_gmac.py)
 def camformer_macs(T: int, arch, n_classes: int) -> int:
     """Analytic MACs of one CamFormer forward pass (batch 1, ``T`` poses, ``pooling='no'``).
 
@@ -215,7 +214,7 @@ def measure_gmacs(
             total, unsupported = _count_fvcore(model, inputs)
             out.update({"gmacs_fvcore": macs_to_gmacs(total), "unsupported_ops": unsupported})
         except Exception as e:  # noqa: BLE001 - fvcore cannot trace every model
-            log.warning("fvcore non riesce a contare il modello (%s: %s)", type(e).__name__, e)
+            log.warning("fvcore cannot count the model (%s: %s)", type(e).__name__, e)
             out.update({"gmacs_fvcore": None, "fvcore_error": f"{type(e).__name__}: {e}"})
     finally:
         if prev is not None:
@@ -229,7 +228,7 @@ def measure_gmacs(
             v = out.get(f"gmacs_{c}")
             if v is not None and abs(v / ref - 1) > tol:
                 log.warning(
-                    "contatore %s: %.5g GMACs, formula analitica %.5g (scarto %.1f%%)", c, v, ref, 100 * (v / ref - 1)
+                    "counter %s: %.5g GMACs, analytic formula %.5g (difference %.1f%%)", c, v, ref, 100 * (v / ref - 1)
                 )
     return out
 

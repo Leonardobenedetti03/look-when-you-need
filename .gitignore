@@ -1,4 +1,4 @@
-# SLURM logs in the clone (anchored, so results/<run>/logs is NOT ignored)
+# SLURM logs in the clone (anchored, so results/<run>/logs is not ignored)
 /logs/
 # personal cluster settings
 hpc/env.local.sh

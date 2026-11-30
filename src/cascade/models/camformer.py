@@ -1,4 +1,4 @@
-"""Frozen CamFormer: one 512-d embedding per window (stage ``feat-camformer``).
+"""Frozen CamFormer: one 512-d embedding per window (the ``feat-camformer`` stage of step 1).
 
 Encoder and preprocessing come from the official repository (``camformer.repo``), imported by path:
 ``models/cm_encoder.py::CameraPoseSeqEncoder`` with ``pooling='no'`` and
@@ -32,7 +32,7 @@ def load_repo_module(repo: Path, rel: str) -> ModuleType:
         return _MODS[key]
     p = Path(repo) / rel
     if not p.is_file():
-        raise FileNotFoundError(f"{p} mancante: clonare github.com/google-deepmind/seeing_without_pixels in camformer.repo")
+        raise FileNotFoundError(f"{p} missing: clone github.com/google-deepmind/seeing_without_pixels into camformer.repo")
     name = "swp_" + rel.replace("/", "_").removesuffix(".py")
     spec = importlib.util.spec_from_file_location(name, p)
     mod = importlib.util.module_from_spec(spec)
@@ -65,11 +65,11 @@ def load_weights(model, ckpt: Path) -> None:
     res = model.load_state_dict(sd, strict=False)
     if res.missing_keys:
         raise RuntimeError(
-            f"{ckpt}: mancano {len(res.missing_keys)} pesi dell'encoder (es. {res.missing_keys[:5]}): "
-            "pose_encoding coerente con il checkpoint? (egoexo4d_dur8 = rel9d_grav)"
+            f"{ckpt}: {len(res.missing_keys)} encoder weights missing (e.g. {res.missing_keys[:5]}): "
+            "is pose_encoding consistent with the checkpoint? (egoexo4d_dur8 = rel9d_grav)"
         )
     if res.unexpected_keys:
-        log.info("%s: %d chiavi non dell'encoder ignorate (es. %s)", ckpt, len(res.unexpected_keys), res.unexpected_keys[:3])
+        log.info("%s: %d non-encoder keys ignored (e.g. %s)", ckpt, len(res.unexpected_keys), res.unexpected_keys[:3])
 
 
 def window_input(traj: Trajectory, t_start: float, t_end: float, context_s: float, min_coverage: float, transform, enc_id: int) -> Optional[dict]:

@@ -1,12 +1,13 @@
-"""Evaluation of the gate v2 on the out-of-sample decisions of the nested CV.
+"""Evaluation of the cascade on the out-of-sample decisions of the nested CV (Sections 5.1 to 5.5 of the report).
 
 Each take is evaluated once per repeat, by models that have not seen its session. We average the per-take
-quantities over the repeats (share of repeats that escalate, mean correctness). The intervals resample SESSIONS
+quantities over the repeats (share of repeats that escalate, mean correctness). The intervals resample sessions
 (takes of the same session are not independent), and the comparisons between scorers are paired (same
 resamples), with a Holm correction over the pre-registered pairs.
 
 Systems evaluated: the references ``always_L0`` (only the takes without CamFormer go to EgoVLP), ``always_L1``
-and ``oracle`` (escalate exactly where EgoVLP fixes CamFormer), and every scorer × rule × parameter.
+and ``oracle`` (escalate exactly where EgoVLP fixes CamFormer; on our data, every CamFormer error), and every
+scorer × rule × parameter.
 """
 
 from __future__ import annotations
@@ -65,7 +66,7 @@ class Outcomes:
             m = dict(zip(th[th.repeat == r].fold, th[th.repeat == r].threshold))
             T[i] = [m.get(int(f), np.nan) for f in self.fold[i]]
         if np.isnan(T).any():
-            raise RuntimeError(f"soglie mancanti per {scorer}/{rule}/{param}")
+            raise RuntimeError(f"missing thresholds for {scorer}/{rule}/{param}")
         esc = np.zeros(self.fold.shape, bool)
         for i in range(len(self.repeats)):
             esc[i] = escalate(rule, param, self.s[scorer][i], self.rhat[scorer][i], self.rup[scorer][i], T[i])

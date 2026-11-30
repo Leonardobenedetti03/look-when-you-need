@@ -26,9 +26,9 @@ def dl4cv_root() -> Path:
     value = os.environ.get(ENV_VAR)
     if not value:
         raise RuntimeError(
-            f"La variabile d'ambiente {ENV_VAR} non è impostata. " f"Esempio: export {ENV_VAR}=/scratch/$USER/dl4cv"
+            f"The environment variable {ENV_VAR} is not set. " f"Example: export {ENV_VAR}=/scratch/$USER/dl4cv"
         )
     root = Path(value).expanduser()
     if not root.is_dir():
-        raise RuntimeError(f"{ENV_VAR}={value!r} non è una directory esistente.")
+        raise RuntimeError(f"{ENV_VAR}={value!r} is not an existing directory.")
     return root

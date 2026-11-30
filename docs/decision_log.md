@@ -899,3 +899,27 @@ report, the slides and the course rules. No logic changed.
 - In this file, the first paragraph no longer mentions a "Deviations from the original plan" paragraph, which the final
   report does not have.
 
+**N46 — C33: comments, docstrings and messages for an outside reader (29/11).** No logic changed.
+- Comments and docstrings of the code, configs, `hpc/` scripts and `env/` files no longer point to things a reader
+  of the repository cannot find: stage numbers and files of our first pipeline, codes of this log without the words
+  "decision log" (M07, I2, C12b, "audit item ..."), dates of the development, "gate v1/v2". Names follow the report:
+  EgoVLP instead of TimeSformer-EgoVLP, CamFormer and EgoVLP instead of "stage 1/2", "step 1/2/3" of the nested CV
+  instead of "level 1/2/3" (L0 and L1 stay the two models), (k + 1)/(n + 2) for the smoothing of feature B, a
+  threshold t instead of λ, and c0/c1 marked as η0/η1. The parts of the first pipeline that are still in the code
+  (`models/gmac/*`, some helpers in `utils/cli.py`, some config sections) say so. The history of the reliability
+  leak stays in N38; `models/gates.py` keeps two lines on it. No capitals or bold for emphasis.
+- Every message in the code is now in English: log and error messages, argparse help and metavar (the `prog` of
+  script 01 is now `python scripts/01_extract_features.py`), the warnings of `check-up`, the skip reasons of two
+  tests, the `echo` lines and the `${VAR:?...}` messages of the `hpc/` scripts. Three `pytest.raises(match=...)`
+  follow the new text ("differ", "missing", "grid"). Strings that are data written into `results/` stay as they
+  were, in Italian: the `note` of the predictions ("classe fuori dalla testa", "nessuna embedding"), the note in
+  the head metrics, the variant name "identita" and the selection rule in `selection.json`. The logs already in
+  `results/` keep the Italian messages of the runs.
+- Check: for every Python file, the syntax tree without docstrings is identical to C32 once the text of each
+  message literal is reduced to its placeholders (%s, %d, ..., {} and the expressions of f-strings); dict keys and
+  every other string are compared as they are. For the other files, the lines without comments are identical,
+  apart from the message text of `echo` lines and `${VAR:?...}`. Black and ruff are clean, pytest gives 121
+  passed and 1 skipped, script 04 gives 162/162, and scripts 05, 06 and 07 rebuild `results/report/` unchanged.
+- `README.md`: the map from report sections to code names `evaluation/curves.py` only for the session bootstrap,
+  the one function of that file the nested CV uses.
+

@@ -44,7 +44,7 @@ def scenario_of(raw: str) -> str:
         return "Bike repair"
     if raw.startswith(("Cooking ", "Making ")):
         return "Cooking"
-    raise ValueError(f"scenario non riconosciuto: {raw!r} (aggiornare scenario/index.py)")
+    raise ValueError(f"unknown scenario: {raw!r} (add it to the maps at the top of data/takes.py)")
 
 
 def site_of(take_name: str) -> str:
@@ -62,19 +62,19 @@ def read_manifests(roots: Sequence[str]) -> pd.DataFrame:
     for root in roots:
         mf = Path(root) / "split_manifest.csv"
         if not mf.is_file():
-            raise FileNotFoundError(f"manca {mf}")
+            raise FileNotFoundError(f"missing {mf}")
         df = pd.read_csv(mf, dtype=str)
         need = {"take_uid", "take_name", "split", "scenario", "camera_pose_file"}
         missing = need - set(df.columns)
         if missing:
-            raise ValueError(f"{mf}: colonne mancanti {sorted(missing)}")
+            raise ValueError(f"{mf}: missing columns {sorted(missing)}")
         df = df[sorted(need)].copy()
         df["root"] = str(root)
         frames.append(df)
     out = pd.concat(frames, ignore_index=True)
     dup = out.take_name.duplicated(keep="first")
     if dup.any():
-        log.warning("%d take in più radici: vale la prima", int(dup.sum()))
+        log.warning("%d takes in more than one root: the first one wins", int(dup.sum()))
         out = out[~dup]
     return out.reset_index(drop=True)
 
@@ -105,7 +105,7 @@ def pretrain_takes(repo: Optional[Path]) -> Dict[str, str]:
     for split in ("val", "train"):  # train wins: it is the one that matters for leakage
         f = Path(repo) / "data_files" / "egoexo4d" / f"{split}_v2.csv"
         if not f.is_file():
-            log.warning("non trovo %s: colonna camformer_pretrain vuota", f)
+            log.warning("cannot find %s: the camformer_pretrain column stays empty", f)
             continue
         ids = pd.read_csv(f, usecols=["save_id"]).save_id.str.rsplit("_", n=2).str[0]
         out.update({t: split for t in ids.unique()})
@@ -127,10 +127,10 @@ def cut_official_val(val: pd.DataFrame, vcfg: dict) -> np.ndarray:
     if mode == "all_test":
         return np.full(len(val), "test", dtype=object)
     if mode != "split":
-        raise ValueError(f"split.official_val.mode sconosciuto: {mode!r}")
+        raise ValueError(f"unknown split.official_val.mode: {mode!r}")
     frac = float(vcfg["test_frac"])
     if not 0.0 < frac < 1.0:
-        raise ValueError("split.official_val.test_frac deve stare in (0, 1)")
+        raise ValueError("split.official_val.test_frac must be in (0, 1)")
     rng = np.random.default_rng(vcfg["seed"])
     sess = val.groupby("session").label.agg(lambda x: x.value_counts().index[0]).to_frame("label")
     sess["n"] = val.groupby("session").size()
@@ -161,7 +161,7 @@ def assign_split_and_folds(df: pd.DataFrame, scfg: dict) -> pd.DataFrame:
     df = df.copy()
     seeds = list(scfg["fold_seeds"])
     if not seeds:
-        raise ValueError("split.fold_seeds vuoto")
+        raise ValueError("split.fold_seeds is empty")
     if scfg["mode"] == "site":
         val, test = set(scfg["val_sites"]), set(scfg["test_sites"])
         df["split"] = np.where(df.site.isin(test), "test", np.where(df.site.isin(val), "val", "train"))
@@ -169,14 +169,14 @@ def assign_split_and_folds(df: pd.DataFrame, scfg: dict) -> pd.DataFrame:
         tr = (df.split == "train").to_numpy()
         missing = sorted(set(df.site[tr]) - set(s2f))
         if missing:
-            raise ValueError(f"siti di train senza fold in split.site_to_fold: {missing}")
+            raise ValueError(f"train sites without a fold in split.site_to_fold: {missing}")
         f = np.where(tr, df.site.map(s2f).fillna(-1), -1).astype(int)
         folds = {s: f for s in seeds}
     elif scfg["mode"] == "official":
         df["split"] = df.split_official.str.lower()
         bad = sorted(set(df.split) - {"train", "val"})
         if bad:
-            raise ValueError(f"valori di split inattesi nei manifest: {bad} (attesi train e val)")
+            raise ValueError(f"unexpected split values in the manifests: {bad} (expected train and val)")
         is_val = (df.split == "val").to_numpy()
         df.loc[is_val, "split"] = cut_official_val(df[is_val], scfg["official_val"])
         tr = (df.split == "train").to_numpy()
@@ -186,7 +186,7 @@ def assign_split_and_folds(df: pd.DataFrame, scfg: dict) -> pd.DataFrame:
             f[tr] = official_folds(df[tr], scfg["n_folds"], s)
             folds[s] = f
     else:
-        raise ValueError(f"split.mode sconosciuto: {scfg['mode']!r}")
+        raise ValueError(f"unknown split.mode: {scfg['mode']!r}")
     for s in seeds:
         df[f"fold_s{s}"] = folds[s]
     df["fold"] = folds[seeds[0]]
@@ -239,7 +239,7 @@ def build_index(cfg: dict, camformer_repo: Optional[Path]) -> pd.DataFrame:
         try:
             n, f = probe_video(v)
         except Exception as e:  # noqa: BLE001 - a broken video does not stop the index
-            log.warning("%s: video illeggibile (%s)", r.take_name, e)
+            log.warning("%s: unreadable video (%s)", r.take_name, e)
             n, f = 0, np.nan
         n_frames.append(n)
         fps.append(f)

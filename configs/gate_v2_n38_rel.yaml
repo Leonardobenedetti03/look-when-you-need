@@ -1,6 +1,6 @@
-# N38, corrective run 1 of 2: ONLY the reliability fix (out of fold by session, in the code).
-# Everything else is the config of the run of 18/11 (job 772601): same folds, repeats, heads, rules and subsets.
-# That run differed from configs/gate_v2.yaml in two entries, repeated here: β up to 0.20 and lgbm_ABC among the scorers.
+# Corrective run 1 of 2 (decision log, N38): only the reliability fix (out of fold by session, in the code).
+# Everything else is the config of the pre-registered run (job 772601): same folds, repeats, heads, rules and
+# subsets. The two entries below repeat values of configs/gate_v2.yaml, to make the run explicit.
 #   python scripts/03_nested_cv.py --run-name gate_v2 --scenario-run DIR --tag n38_rel --config configs/gate_v2_n38_rel.yaml
 gate_v2:
   betas: [0.01, 0.02, 0.05, 0.10, 0.20]

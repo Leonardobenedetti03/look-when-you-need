@@ -1,5 +1,5 @@
-"""Gate v2 (N37, stage 56): rules, calibrator, session folds, leak-free features, a nested CV that leaks no
-information, the full chain on a fake scenario_preds run; fixes to the gate v1 (sessions)."""
+"""The nested CV of step 3: rules, calibrator, session folds, leak-free features, a nested CV that leaks no
+information, the full chain on a fake run of step 1, and the session bootstrap."""
 
 import importlib.util
 import json
@@ -175,7 +175,7 @@ def test_session_folds_never_split_a_session():
 
 
 def test_training_reliability_is_out_of_fold():
-    """N38: each fit row gets the reliability computed on the OTHER folds (folds by session, stratified by
+    """Each fit row gets the reliability computed on the other folds (folds by session, stratified by
     predicted class); new rows use all the fit rows."""
     from src.cascade.data.folds import session_folds
 
@@ -201,7 +201,7 @@ def test_training_reliability_is_out_of_fold():
 
 @pytest.mark.parametrize("per_session", [1, 6])
 def test_training_reliability_is_not_correlated_with_own_error(per_session):
-    """The flaw of the run of 18/11: leaving out only the row's own session, inside a training set the value of a
+    """The flaw of the pre-registered run: leaving out only the row's own session, inside a training set the value of a
     row is a decreasing function of the outcomes of its session (with one-take sessions, the median in our data, it
     is exactly leave-one-out: correlation +1.00 with the error; +0.62 with 6 takes). Out of fold it stays small."""
     rng = np.random.default_rng(1)
@@ -280,7 +280,7 @@ def test_outer_l0_inner_mean_and_bad_value(tmp_path):
         nested.run_fold(data, g, 0, 0, fold)
 
 
-# Stage 56
+# The script of step 3
 def _script(name):
     spec = importlib.util.spec_from_file_location("stage_" + name.replace(".py", ""), ROOT / "scripts" / name)
     mod = importlib.util.module_from_spec(spec)
@@ -362,13 +362,13 @@ def test_stage_56_refuses_changed_gate_v2_config(env):
 
 def test_stage_56_rejects_unregistered_primary_point(env):
     rd, scen = env
-    with pytest.raises(ValueError, match="griglia"):
+    with pytest.raises(ValueError, match="grid"):
         _script("03_nested_cv.py").main(_argv(scen, "--set", "gate_v2.primary_param=0.07"))
     with pytest.raises(ValueError, match="scorer"):
         _script("03_nested_cv.py").main(_argv(scen, "--set", "gate_v2.comparisons=[[lgbm_AC,thr_maxprob]]"))
 
 
-# Fixes to the gate v1 (N37)
+# Bootstrap by session (decision log, N37)
 def test_v1_group_bootstrap_weights_move_sessions_together():
     from src.cascade.evaluation.curves import group_resample_weights
 
@@ -390,7 +390,7 @@ def test_v1_session_bootstrap_is_wider_with_clustered_sessions():
     assert sd_sess > 2 * sd_take
 
 
-# N38: calibration on the unseen takes
+# Calibration on the unseen takes (decision log, N38)
 def test_calibration_population_uses_only_unseen_training_rows(tmp_path):
     from src.cascade.data.gate_inputs import load_scenario_run
     from src.cascade.evaluation import nested_cv as nested
@@ -434,7 +434,7 @@ def test_stage_56_rejects_unknown_calibration_population(env):
 
 
 def test_n38_configs_reproduce_the_18_11_run_except_the_corrections():
-    """The configs of the corrective run change only calibration_population compared with the run of 18/11."""
+    """The configs of the corrective runs change only calibration_population compared with the pre-registered run."""
     import yaml
 
     base = load_config([]).gate_v2

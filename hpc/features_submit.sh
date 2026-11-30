@@ -3,7 +3,7 @@
 #   A (CPU)  index -> traj
 #   B (GPU)  feat-camformer -> feat-egovlp       after A
 #   C (CPU)  heads                                after B; exits with code 3 if the pre-registered check fails
-# Usage:  RUN_NAME=official_v1 hpc/features_submit.sh
+# Usage:  RUN_NAME=official_v2 hpc/features_submit.sh
 # The cut (official_val.mode = split, half val and half test) and the check (val: bacc >= 0.40 and CI above chance;
 # OOF train: recall > 0; all classes present) are the defaults fixed in the decision log. First hpc/input_variants.sh
 # picks poses and windows on val; then this chain runs with the two --set printed by select (in select/selection.json).
@@ -21,7 +21,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --set) EXTRA="$EXTRA --set $2"; shift 2 ;;
         --skip-check) EXTRA="$EXTRA --skip-check"; shift ;;
-        *) echo "argomento sconosciuto: $1" >&2; exit 2 ;;
+        *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
 done
 export EXTRA_ARGS="$EXTRA"
@@ -35,4 +35,4 @@ jB=$(STAGES="feat-camformer feat-egovlp" sbatch "${common[@]}" --job-name="sc_${
 jC=$(STAGES="heads" sbatch "${common[@]}" --job-name="sc_${RUN_NAME}_C" --partition="$CPU_PARTITION" \
      --cpus-per-task=4 --mem=16G --time=02:00:00 --dependency="afterok:$jB" \
      --output="logs/slurm/%x-%j.out" hpc/features.sbatch)
-echo "A=$jA  B=$jB  C=$jC   (run_dir: $SCENARIO_RUN_DIR; log: logs/slurm/ e \$SCENARIO_RUN_DIR/logs/)"
+echo "A=$jA  B=$jB  C=$jC   (run_dir: $SCENARIO_RUN_DIR; logs: logs/slurm/ and \$SCENARIO_RUN_DIR/logs/)"

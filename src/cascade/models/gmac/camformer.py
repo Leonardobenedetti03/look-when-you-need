@@ -1,4 +1,8 @@
-"""L0: CamFormer for scenario classification.
+"""CamFormer (L0) as used to count GMACs in ``scripts/02_count_gmac.py``.
+
+The model in the report is ``models/camformer.py`` (frozen encoder, linear head refit in each fold). This
+version comes from our first pipeline, where CamFormer could also be fine-tuned with its own head; here only the
+forward pass matters.
 
 Encoder and preprocessing are imported from the submodule ``third_party/seeing_without_pixels``, by path and
 without touching ``sys.path``, so their generic ``models``/``utils`` modules do not clash with other packages:
@@ -10,8 +14,7 @@ without touching ``sys.path``, so their generic ``models``/``utils`` modules do 
 
 Contextual encoding: the input is the context (``camformer.context_s``), and the mean pool runs only over the
 tokens of the central window ``[win_start, win_end)`` (like ``encode_motion`` in the longseq task). A linear
-head with C classes sits on top. Fine-tuning is end-to-end. The authors did not release their classification
-script, so we wrote it here.
+head with C classes sits on top (the authors did not release their classification code, so we wrote it).
 """
 
 from __future__ import annotations
@@ -42,7 +45,7 @@ def load_swp_module(rel_path: str) -> ModuleType:
         return _MODULES[rel_path]
     path = SWP_ROOT / rel_path
     if not path.exists():
-        raise FileNotFoundError(f"{path} mancante: git submodule update --init third_party/seeing_without_pixels")
+        raise FileNotFoundError(f"{path} missing: git submodule update --init third_party/seeing_without_pixels")
     name = "swp_" + rel_path.replace("/", "_").removesuffix(".py")
     spec = importlib.util.spec_from_file_location(name, path)
     mod = importlib.util.module_from_spec(spec)
@@ -61,7 +64,7 @@ def camformer_class_names() -> list:
     for node in tree.body:
         if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "class_names" for t in node.targets):
             return [ast.literal_eval(e) for e in node.value.elts]
-    raise RuntimeError("class_names non trovato in tasks/pretrain_longseq.py")
+    raise RuntimeError("class_names not found in tasks/pretrain_longseq.py")
 
 
 def check_head_class_order(labels) -> None:
@@ -69,8 +72,8 @@ def check_head_class_order(labels) -> None:
     theirs = camformer_class_names()
     if list(labels.csv_tasks) != theirs:
         raise ValueError(
-            f"ordine classi di labels.yaml {list(labels.csv_tasks)} diverso da quello della testa "
-            f"di CamFormer {theirs}: init_head_from_ckpt mischierebbe le classi"
+            f"class order of labels.yaml {list(labels.csv_tasks)} differs from that of CamFormer's "
+            f"head {theirs}: init_head_from_ckpt would mix up the classes"
         )
 
 
@@ -78,7 +81,7 @@ def encode_pose_id(name: str) -> int:
     try:
         return POSE_ENCODINGS[name]
     except KeyError:
-        raise ValueError(f"pose_encoding sconosciuto: {name!r} ({list(POSE_ENCODINGS)})") from None
+        raise ValueError(f"unknown pose_encoding: {name!r} ({list(POSE_ENCODINGS)})") from None
 
 
 def preprocess_poses(poses: np.ndarray, pose_encoding: str = "rel9d_grav") -> np.ndarray:
@@ -135,14 +138,12 @@ def load_pretrained(model, ckpt_path: Path, *, init_head: bool = False) -> Dict[
     res = model.encoder.load_state_dict(enc_sd, strict=False)
     if res.missing_keys:
         raise RuntimeError(
-            f"checkpoint {ckpt_path}: mancano {len(res.missing_keys)} pesi dell'encoder "
-            f"(es. {res.missing_keys[:5]}); pose_encoding coerente col checkpoint?"
+            f"checkpoint {ckpt_path}: {len(res.missing_keys)} encoder weights missing "
+            f"(e.g. {res.missing_keys[:5]}); is pose_encoding consistent with the checkpoint?"
         )
     unexpected = [k for k in res.unexpected_keys]
     if unexpected:
-        log.info(
-            "checkpoint %s: %d chiavi non dell'encoder ignorate (es. %s)", ckpt_path, len(unexpected), unexpected[:3]
-        )
+        log.info("checkpoint %s: %d non-encoder keys ignored (e.g. %s)", ckpt_path, len(unexpected), unexpected[:3])
     head_loaded = False
     if init_head and "cls_model.weight" in sd:
         w, b = sd["cls_model.weight"], sd["cls_model.bias"]
@@ -151,7 +152,7 @@ def load_pretrained(model, ckpt_path: Path, *, init_head: bool = False) -> Dict[
             model.head.bias.data.copy_(b)
             head_loaded = True
         else:
-            log.warning("cls_model nel checkpoint con shape %s, testa nuova", tuple(w.shape))
+            log.warning("cls_model in the checkpoint has shape %s, new head", tuple(w.shape))
     return {"missing": res.missing_keys, "unexpected": unexpected, "head_loaded": [head_loaded]}
 
 

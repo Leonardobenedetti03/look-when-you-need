@@ -1,8 +1,8 @@
-"""Linear heads on the frozen embeddings, refit inside the nested CV (gate v2, N37).
+"""Linear heads on the frozen embeddings, refit inside every fold of the nested CV.
 
-Same protocol as ``scenario_preds/scenario/heads.py::fit_head`` (now ``training/heads.py``; we copied it, as we
-did for ``compute_windows`` in the bridge stage 44): StandardScaler + multinomial logistic regression, C chosen
-by inner CV grouped by session (log-loss), temperature fitted on the out-of-sample logits of the same CV with
+Same protocol as ``fit_head`` in ``training/heads.py`` (step 1), copied here so that the nested CV does not depend
+on the feature pipeline: StandardScaler + multinomial logistic regression, C chosen by inner CV grouped by session
+(log-loss), temperature fitted on the out-of-sample logits of the same CV with
 the chosen C. Classes with fewer than two sessions in the fit stay out of the inner CV but are in the final fit.
 Classes missing from the fit get a very negative logit.
 """
@@ -100,6 +100,6 @@ def fit_head(X: np.ndarray, y: np.ndarray, groups: np.ndarray, n_classes: int, h
                 best, best_C, best_oof = score, C, oof
         T = fit_temperature(best_oof, yc)
     else:
-        log.warning("testa: CV interna saltata (nessuna classe con 2 sessioni): C=%g, T=1", best_C)
+        log.warning("head: inner CV skipped (no class with 2 sessions): C=%g, T=1", best_C)
     model = _fit(_model(best_C, hcfg.max_iter, hcfg.class_weight, seed), X, y)
     return Head(model, float(best_C), float(T), n_classes)

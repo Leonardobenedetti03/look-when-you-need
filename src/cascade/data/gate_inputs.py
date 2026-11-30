@@ -1,9 +1,10 @@
-"""Inputs of the gate v2, read from a complete scenario_preds run (up to ``feat-camformer`` and ``feat-egovlp``).
+"""Inputs of the nested CV, read from a complete run of step 1 (``scripts/01_extract_features.py``, up to
+``feat-camformer`` and ``feat-egovlp``).
 
 We use the frozen embeddings, not the predictions: the linear heads are refit inside the nested CV.
 We need ``index/takes.csv``, ``features/camformer.npz``, ``features/egovlp.npz``, ``configs/heads.json``
-and, for motion, ``traj/<take>.npz``. We never read ``sealed/``. The test labels come from the index,
-which has them anyway (the official test was already evaluated once on 17/11, N34).
+and, for motion, ``traj/<take>.npz``. We never read ``sealed/``. The labels of our test half come from the index,
+which has them anyway (that half had already been evaluated once, in our first evaluation; decision log, N34).
 """
 
 from __future__ import annotations
@@ -59,11 +60,11 @@ def load_scenario_run(
     scen_dir = Path(scen_dir)
     hcfg = json.loads((scen_dir / "configs" / "heads.json").read_text())
     if list(hcfg["labels"]["classes"]) != list(class_names):
-        raise ValueError(f"classi di scenario_preds {hcfg['labels']['classes']} != labels.yaml {list(class_names)}")
+        raise ValueError(f"classes of the feature run {hcfg['labels']['classes']} != labels.yaml {list(class_names)}")
     idx = pd.read_csv(scen_dir / "index" / "takes.csv", dtype={"take_uid": str})
     missing = [c for c in REQUIRED if c not in idx.columns]
     if missing:
-        raise ValueError(f"index/takes.csv senza le colonne {missing}")
+        raise ValueError(f"index/takes.csv lacks the columns {missing}")
     if "take_uid" not in idx.columns:
         idx["take_uid"] = idx.take_name
     for col, default in (("site", "unknown"), ("camformer_pretrain", "unknown")):
@@ -103,7 +104,7 @@ def load_scenario_run(
     counts["n_takes"] = int(len(idx))
     counts["n_sessions"] = int(idx.session.nunique())
     counts["n_no_motion"] = int((~np.isfinite(M).all(1)).sum())
-    log.info("scenario_preds %s: %s", scen_dir, counts)
+    log.info("feature run %s: %s", scen_dir, counts)
     keep = ["take_name", "take_uid", "label", "label_idx", "session", "site", "split", "camformer_pretrain"]
     return ScenarioData(idx[keep].copy(), X0, X1, M, list(class_names), np.asarray(procedural, bool), n_win, counts)
 
@@ -129,7 +130,7 @@ def subset_masks(takes: pd.DataFrame, names: List[str]) -> Dict[str, np.ndarray]
         elif n.startswith("official_"):
             m = split == n[len("official_") :]
         else:
-            raise ValueError(f"sottoinsieme sconosciuto: {n!r}")
+            raise ValueError(f"unknown subset: {n!r}")
         out[n] = m
     return out
 
@@ -137,7 +138,7 @@ def subset_masks(takes: pd.DataFrame, names: List[str]) -> Dict[str, np.ndarray]
 def check_subsets(takes: pd.DataFrame, names: List[str], primary: Optional[str]) -> None:
     masks = subset_masks(takes, names)
     if primary is not None and primary not in masks:
-        raise ValueError(f"gate_v2.primary_subset {primary!r} non è in gate_v2.subsets {names}")
+        raise ValueError(f"gate_v2.primary_subset {primary!r} is not in gate_v2.subsets {names}")
     empty = [n for n, m in masks.items() if not m.any()]
     if empty:
-        log.warning("sottoinsiemi vuoti: %s", empty)
+        log.warning("empty subsets: %s", empty)

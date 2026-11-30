@@ -1,20 +1,15 @@
-"""Accuracy–cost curves of the cascade and the metrics derived from them (C12b, M09 and M14).
+"""Accuracy–cost curves of the cascade and the metrics we derived from them.
 
-Decision: we sort the clips by score (descending; ties keep the row order) and escalate the first r%
-(r = 0..100). An escalated clip takes the prediction after escalation (with ``fusion.mode = replace``, the one
-of L1), the others keep CamFormer's. For each take we average the log-probabilities of its clips and take the
-argmax. Cost per take = n_clips · C0 + n_escalated · C1.
+The nested cross-validation of the report uses only :func:`group_resample_weights`, the bootstrap by session.
+The rest of this file comes from our first pipeline (tag ``archive/development``), where every take was cut into
+clips. There we sort the clips by score (descending; ties keep the row order) and escalate the first r%
+(r = 0..100). An escalated clip takes EgoVLP's prediction, the others keep CamFormer's. For each take we average
+the log-probabilities of its clips and take the argmax. Cost per take = n_clips · C0 + n_escalated · C1.
 
-All metrics work on arrays ``[..., R]``, so the same code applies to the point curve and to the bootstrap
-resamples ``[B, R]``.
-
-New compared with v1:
-- balanced accuracy (:func:`balanced_acc`): mean over classes of the per-class recall, using only the classes
-  with at least ``min_takes`` takes in the split (:func:`class_membership`);
-- the improvement factor I(δ) of Lebovitz et al. (:func:`improvement_factor`);
-- thresholds from the budget (:func:`threshold_at_rate`, :func:`threshold_for_budget`), to carry them from val
-  to test;
-- no forced decisions of level −1 (not carried over, M12), and ``roc_auc`` from scikit-learn.
+All metrics work on arrays ``[..., R]``, so the same code serves the point curve and the bootstrap resamples
+``[B, R]``. Besides accuracy there are the balanced accuracy (:func:`balanced_acc`), the improvement factor I(δ)
+of Lebovitz et al. (:func:`improvement_factor`) and thresholds from a compute budget (:func:`threshold_at_rate`,
+:func:`threshold_for_budget`).
 """
 
 from __future__ import annotations
@@ -48,7 +43,7 @@ class CurveData:
     def bacc(self) -> np.ndarray:
         """Balanced accuracy for each r (NaN if no class enters the mean)."""
         if self.member is None:
-            raise ValueError("CurveData senza membership delle classi: costruirla con cascade_curve")
+            raise ValueError("CurveData without class membership: build it with cascade_curve")
         return balanced_acc(self.correct, self.member)
 
     @property
@@ -134,9 +129,9 @@ def mean_curve(curves) -> CurveData:
     )
 
 
-# Balanced accuracy (M09, D5)
+# Balanced accuracy
 def class_membership(take_labels: np.ndarray, n_classes: int, min_takes: int = 1) -> Tuple[np.ndarray, np.ndarray]:
-    """``(M [C', T], keep [C'])``: each row is the indicator of the takes of one class.
+    """``(M [C', T], keep [C'])``: row c of M marks the takes of class c.
 
     Classes with fewer than ``min_takes`` takes in the split do not enter the mean (e.g. Bouldering)."""
     take_labels = np.asarray(take_labels).astype(int)
@@ -225,7 +220,7 @@ def resample_weights(n_takes: int, n_boot: int, seed: int) -> np.ndarray:
 
 
 def group_resample_weights(take_groups: np.ndarray, n_boot: int, seed: int) -> np.ndarray:
-    """Bootstrap weights ``[B, T]`` that resample GROUPS (e.g. sessions) with replacement (N37).
+    """Bootstrap weights ``[B, T]`` that resample groups (sessions in the report) with replacement.
 
     ``take_groups[t]`` is the group of take t, in the take order of the curve (``np.unique`` of ``take_uid``).
     Each drawn group brings all its takes, so the weight of a take is the number of times its group was drawn.
@@ -249,7 +244,7 @@ def boot_curves(c: CurveData, W: np.ndarray):
 def boot_bacc(c: CurveData, W: np.ndarray) -> np.ndarray:
     """Balanced accuracy ``[B, R]`` on the same resamples as :func:`boot_curves`."""
     if c.member is None:
-        raise ValueError("CurveData senza membership delle classi")
+        raise ValueError("CurveData without class membership")
     return balanced_acc(c.correct, c.member, W)
 
 
@@ -297,7 +292,7 @@ def _ratio(num, den) -> np.ndarray:
     return out
 
 
-# Thresholds and budget (M09, RQ1)
+# Thresholds from a compute budget (first pipeline)
 def threshold_at_rate(scores: np.ndarray, rate: float) -> float:
     """Threshold that escalates the share ``rate`` of the clips (escalate if score >= threshold); ``inf`` if it is 0."""
     k = int(np.floor(rate * len(scores) + 1e-9))

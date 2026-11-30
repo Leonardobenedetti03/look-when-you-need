@@ -7,7 +7,7 @@ There are two sources. Both are resampled on a uniform grid at ``poses.fps`` (20
   time = seconds from the first sample, downsampled to the nearest sample. The authors used the same time
   convention to align the narrations, so we use it for our windows too.
 - ``pose_json``: the per-frame ``camera_extrinsics`` (world -> RGB camera, ~30 Hz) in the JSON files
-  ``annotations/ego_pose/*/camera_pose``. Same logic as ``traj_convert.py`` in cascade v2: inversion,
+  ``annotations/ego_pose/*/camera_pose``. Same logic as in our first pipeline: inversion,
   linear interpolation + slerp, long gaps marked invalid. Here the pose is the RGB camera's, not the
   device's, so ``json_cam_to_device`` and ``json_world_rotation`` bring it back to the pre-training
   convention (estimate them with ``check-frame``).
@@ -106,7 +106,7 @@ def apply_frame_correction(poses: np.ndarray, cam_to_device: np.ndarray, world_r
         return poses
     for M, name in ((X, "json_cam_to_device"), (W, "json_world_rotation")):
         if not np.allclose(M @ M.T, np.eye(3), atol=1e-4) or np.linalg.det(M) < 0:
-            raise ValueError(f"poses.{name} non è una rotazione")
+            raise ValueError(f"poses.{name} is not a rotation")
     R = Rotation.from_quat(poses[:, 3:]).as_matrix()
     R = np.einsum("ij,njk,kl->nil", W, R, X)
     out = poses.copy()
@@ -196,7 +196,7 @@ def load_take(row, pcfg: dict) -> Trajectory:
             if not (pcfg["fallback_to_json"] and e.status == "no_aria_csv"):
                 raise
     elif pcfg["source"] != "pose_json":
-        raise ValueError(f"poses.source sconosciuto: {pcfg['source']!r}")
+        raise ValueError(f"unknown poses.source: {pcfg['source']!r}")
     return from_pose_json(Path(row.pose_json_path), row.video_path, pcfg)
 
 
@@ -248,7 +248,7 @@ def estimate_frame(json_traj: Trajectory, csv_traj: Trajectory, lag_s: float = 0
     w = np.linalg.norm(B, axis=1)
     sel = w > 0.05
     if sel.sum() < 20:
-        raise ValueError("troppo poco movimento per la stima")
+        raise ValueError("too little motion for the estimate")
     X = _kabsch(A[sel], B[sel], w[sel])
     Ms = Rd[idd].as_matrix() @ X.T @ np.transpose(Rc[idc].as_matrix(), (0, 2, 1))
     U, _, Vt = np.linalg.svd(Ms.mean(0))
@@ -282,14 +282,14 @@ def roll_candidates() -> Dict[int, np.ndarray]:
 
 
 def up_statistics(traj: Trajectory) -> dict:
-    """On a trajectory WITHOUT correction (camera frame of the JSON files): mean direction of world up (+z)
+    """On a trajectory without correction (camera frame of the JSON files): mean direction of world up (+z)
     in the camera frame, and mean tilt of the optical axis (degrees, < 0 = pointing down).
 
     People wearing the glasses mostly stand upright, so the mean tells which camera axis points up.
     """
     R = Rotation.from_quat(traj.poses[traj.valid, 3:]).as_matrix()  # camera -> world
     if len(R) < 10:
-        raise ValueError("troppi pochi campioni validi")
+        raise ValueError("too few valid samples")
     up_c = R[:, 2, :]  # z row of R_wc = world e_z in the camera frame (R_wc^T e_z)
     mean = up_c.mean(0)
     pitch = np.degrees(np.arcsin(np.clip(R[:, 2, 2], -1, 1)))  # z component (world) of the optical axis

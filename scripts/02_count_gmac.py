@@ -1,9 +1,9 @@
-"""Stage 40: cost per take of the two levels, as GMACs (fvcore) and latency. [GPU or CPU]
+"""Step 2 of the README: cost of one window for each model, as GMACs (fvcore) and latency. [GPU or CPU]
 
 What it does:
     GMACs from fvcore (plus a handle for SDPA attention), batch 1, a single view, the same input as at
     inference, next to the torch counter and the analytic formula. CamFormer runs on the context
-    (camformer.context_s, or the window) at data.traj_fps plus the gravity token; TimeSformer-EgoVLP on
+    (camformer.context_s, or the window) at data.traj_fps plus the gravity token; EgoVLP (a TimeSformer) on
     4 frames at 224 px (and cost.timesformer_frames, e.g. 8 and 16). Mean latency on the available device
     (GPU if there is one).
     Expected values, as a sanity check (cost.expected): CamFormer ~0.12 GMACs (8 s at 20 Hz),
@@ -13,7 +13,8 @@ Input:
     the configuration (architectures); no data
 
 Output:
-    <run_dir>/40_cost/hz<F>/cost.json   (CamFormer's cost depends on the trajectory rate)
+    <run_dir>/40_cost/hz<F>/cost.json   (CamFormer's cost depends on the trajectory rate; the folder keeps the
+    stage number of our first pipeline)
 """
 
 from __future__ import annotations
@@ -64,7 +65,7 @@ def main(argv: Optional[List[str]] = None) -> None:
         cam, inputs, cfg.cost.counter, analytic_macs=camformer_macs(T, cfg.camformer.arch, ctx.labels.num_classes)
     )
     res["camformer"] = {**g, "tokens": T, "context_s": ctx_s, **measure_latency_ms(cam, inputs, cfg.cost.latency_reps)}
-    # TimeSformer
+    # EgoVLP (TimeSformer)
     res["timesformer"] = {}
     a = cfg.egovlp.arch
     frames = sorted(set([a.num_frames] + list(cfg.cost.timesformer_frames)))
@@ -78,7 +79,7 @@ def main(argv: Optional[List[str]] = None) -> None:
             **measure_latency_ms(m, xi, max(1, cfg.cost.latency_reps // 4)),
         }
         del m
-    # One-frame baseline (B1)
+    # One-frame baseline (first pipeline, off by default)
     if cfg.frame_baseline.enabled:
         from src.cascade.models.gmac.frame_baseline import build_frame_model, pixels_read
 
@@ -105,7 +106,9 @@ def main(argv: Optional[List[str]] = None) -> None:
             res["measured_gmacs_Lhalf"] = res["gmacs_Lhalf"]
             res["gmacs_Lhalf"] = float(cfg.cost.override_gmacs["Lhalf"])
         ctx.log.warning(
-            "cost.override_gmacs attivo: L0=%.4g, L1=%.4g (misurati salvati a parte)", res["gmacs_L0"], res["gmacs_L1"]
+            "cost.override_gmacs is on: L0=%.4g, L1=%.4g (measured values saved separately)",
+            res["gmacs_L0"],
+            res["gmacs_L1"],
         )
     for key, val in (("camformer", res["camformer"]["gmacs"]), (f"timesformer_{a.num_frames}f", res["gmacs_L1"])):
         exp = (cfg.cost.expected or {}).get(key)
@@ -113,7 +116,7 @@ def main(argv: Optional[List[str]] = None) -> None:
             ratio = val / exp
             res.setdefault("sanity", {})[key] = {"measured": val, "expected": exp, "ratio": ratio}
             (ctx.log.warning if not 1 / 3 <= ratio <= 3 else ctx.log.info)(
-                "sanity %s: %.4g GMACs misurati vs ~%.4g attesi (x%.2f)", key, val, exp, ratio
+                "sanity %s: %.4g GMACs measured vs ~%.4g expected (x%.2f)", key, val, exp, ratio
             )
     write_json(out, res)
     ctx.finish([out], part=ctx.traj_tag)

@@ -1,4 +1,4 @@
-"""Frame decoding and preprocessing for EgoVLP (from ``frames.py`` in cascade v2).
+"""Frame decoding and preprocessing for EgoVLP (the same as in our first pipeline).
 
 Time points: the midpoints of ``n_frames`` equal segments of the window (EgoVLP's ``uniform`` test sampling).
 Only ``frame_indices`` (4 of the 16) go to the model, so we decode only those.
@@ -50,7 +50,7 @@ def _decode_pyav(path: str, times: Sequence[float]) -> np.ndarray:
                 if k is not None and k >= target:
                     break
             if last is None:
-                raise RuntimeError(f"{path}: nessun frame a t={t:.2f}s")
+                raise RuntimeError(f"{path}: no frame at t={t:.2f}s")
             out.append(last.to_ndarray(format="rgb24"))
     return np.stack(out)
 

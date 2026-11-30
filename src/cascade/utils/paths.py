@@ -41,7 +41,7 @@ def run_root() -> Path:
 def run_dir(run_name: str) -> Path:
     """``<run_root>/<run_name>``; the name cannot contain path separators."""
     if not run_name or "/" in run_name or run_name in {".", ".."}:
-        raise ValueError(f"run_name non valido: {run_name!r}")
+        raise ValueError(f"invalid run_name: {run_name!r}")
     return run_root() / run_name
 
 
@@ -56,7 +56,7 @@ def resolve(template: str, *, data: Optional[Path] = None, run: Optional[Path] =
         values["data"] = str(data if data is not None else data_root())
     if "{run}" in template:
         if run is None:
-            raise ValueError(f"il template {template!r} richiede la run_dir")
+            raise ValueError(f"the template {template!r} needs the run_dir")
         values["run"] = str(run)
     expanded = template.format(**values)
     path = Path(expanded).expanduser()

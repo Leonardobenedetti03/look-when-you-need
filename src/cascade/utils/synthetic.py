@@ -1,4 +1,4 @@
-"""Synthetic dataset with the same layout as the real one, used with ``--synthetic``.
+"""Synthetic dataset with the same layout as the real one, used with ``--synthetic`` and by the tests.
 
 It creates, under ``<run_dir>/synthetic_data``:
 
@@ -8,10 +8,10 @@ It creates, under ``<run_dir>/synthetic_data``:
 - ``takes/<take>/closed_loop_trajectory.csv`` in the Aria format
   (``tracking_timestamp_us, t{x,y,z}_world_device, q{x,y,z,w}_world_device``);
 - ``takes/<take>/aria01_214-1.mp4``: a small video with one colour per class and a bar whose height
-  follows the height of the trajectory (used by 15_alignment_check);
+  follows the height of the trajectory;
 - ``split_manifest.csv`` and ``annotations/ego_pose/<split>/camera_pose/<take>.json``: per-frame poses
-  (30 Hz, world -> camera matrices, video time) in the format read by stage 01. On synthetic data stage 01
-  uses this same folder as its root (``paths.pose_roots: ["{data}"]``).
+  (30 Hz, world -> camera matrices, video time) in the format of Ego-Exo4D. On synthetic data the trajectory
+  stage uses this same folder as its root (``paths.pose_roots: ["{data}"]``).
 
 The trajectory starts ``traj_offset_s`` before the video (device clock in µs), so the ``device_us``
 alignment mode is really tested. The procedural classes have overlapping motion parameters, so CamFormer
@@ -141,7 +141,7 @@ def synthetic_extrinsics(
     """Per-frame poses in the Ego-Exo4D format: ``{index: 3x4 world -> camera matrix}`` at ``src_fps``.
 
     Frame ``i`` is at video time ``i / src_fps``, that is at trajectory time ``i / src_fps + offset_s`` (the
-    trajectory starts ``offset_s`` before the video). Used by stage 01 (M08).
+    trajectory starts ``offset_s`` before the video).
     """
     from scipy.spatial.transform import Rotation, Slerp
 
@@ -162,7 +162,7 @@ def ensure_synthetic_dataset(ctx) -> None:
     marker = root / ".complete"
     if marker.exists() and marker.read_text() == spec:
         return
-    log.info("genero il dataset sintetico in %s", root)
+    log.info("generating the synthetic dataset in %s", root)
     root.mkdir(parents=True, exist_ok=True)
     labels = ctx.scenario_labels or ctx.labels  # the synthetic data always has the 8 scenarios
     rng = make_rng(scfg.seed)
@@ -227,4 +227,4 @@ def ensure_synthetic_dataset(ctx) -> None:
     with open(root / "takes.json", "w") as f:
         json.dump(takes, f)
     marker.write_text(spec)
-    log.info("dataset sintetico: %d take (%s)", len(df), df.split.value_counts().to_dict())
+    log.info("synthetic dataset: %d takes (%s)", len(df), df.split.value_counts().to_dict())

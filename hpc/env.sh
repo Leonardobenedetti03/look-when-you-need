@@ -1,8 +1,8 @@
 #!/bin/bash
-# hpc/env.sh - cluster and run settings, read by hpc/nested_cv.sh and hpc/setup_env.sh.
+# hpc/env.sh - cluster and run settings for steps 2 and 3, read by hpc/nested_cv.sh and hpc/setup_env.sh.
 # Personal values (account, paths with the user name) go in hpc/env.local.sh, which git ignores and which is
 # read first: every variable already set there keeps its value.
-# Each TODO(HPC) is filled in once, on first login. The values for the Bocconi cluster are in docs/hpc_runbook.md (N23).
+# Each TODO(HPC) is filled in once, on first login. The values for the Bocconi cluster are in docs/hpc_runbook.md.
 _here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ -f "$_here/env.local.sh" ]]; then source "$_here/env.local.sh"; fi
 unset _here
@@ -25,7 +25,7 @@ export CASCADE_RUN_ROOT="${CASCADE_RUN_ROOT:-${DL4CV_ROOT:+$DL4CV_ROOT/runs}}"
 export EXPORT_DIR="${EXPORT_DIR:-${DL4CV_ROOT:+$DL4CV_ROOT/export}}"
 
 # Run (first pipeline)
-export NUM_SHARDS="${NUM_SHARDS:-8}"        # shards of stage 10 (CPU job array)
+export NUM_SHARDS="${NUM_SHARDS:-8}"        # shards of the frame extraction (CPU job array)
 export MAX_REQUEUE="${MAX_REQUEUE:-3}"      # automatic requeues at the time limit
 export SEEDS="${SEEDS:-0 1 2}"              # CamFormer seeds (camformer.seed)
 export SPLIT_DIR="${SPLIT_DIR:-splits/site_v1}"   # holds scenario_site.csv and SHA256SUMS

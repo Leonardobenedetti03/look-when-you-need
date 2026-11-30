@@ -39,7 +39,7 @@ def test_cascade_gmacs_negative_cost():
 
 
 def test_max_escalations_basic():
-    # base 1, stage 2 costs 10: budget 4 -> 3 extra GMACs on average -> 30% of 10 samples.
+    # base cost 1, EgoVLP costs 10: budget 4 -> 3 extra GMACs on average -> 30% of 10 samples.
     assert max_escalations(10, 4.0, 1.0, 10.0) == 3
     assert max_escalations(10, 4.9, 1.0, 10.0) == 3
     assert max_escalations(10, 1.0, 1.0, 10.0) == 0
@@ -84,7 +84,7 @@ def test_relative_cost():
 
 
 def test_expected_camformer_matches_base_arch():
-    """I6: cost.expected.camformer in base.yaml matches the real architecture and context."""
+    """cost.expected.camformer in base.yaml matches the real architecture and context."""
     from src.cascade.evaluation.cost import camformer_macs
     from src.cascade.utils.config import load_config
 

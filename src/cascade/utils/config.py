@@ -5,7 +5,8 @@ Merge order (the last one wins):
 ``synthetic.yaml`` (only with ``--synthetic``) → files given with ``--config`` →
 overrides ``--set section.key=value`` (the value is parsed as YAML).
 
-Unknown keys are an error, so a typo in a YAML file never goes unnoticed.
+Unknown keys are an error, so a typo in a YAML file never goes unnoticed. This config serves steps 2 and 3
+(scripts 02 and 03); step 1 has its own, ``configs/features.yaml`` read by ``utils/feature_config.py``.
 
 Some sections (frames, fusion, cost_e2e, site_diag, ...) belong to stages of our first pipeline, which is now
 only in the development history (tag ``archive/development``). We kept them so the config loads exactly as
@@ -31,7 +32,7 @@ SYNTHETIC_FILE = "synthetic.yaml"
 @dataclass
 class PathsCfg:
     scenario_csv: str = "{repo}/third_party/seeing_without_pixels/data_files/egoexo4d/scenario_cls.csv"
-    split_sha256: Optional[str] = None  # SHA256 of scenario_csv, written into the manifests (M07)
+    split_sha256: Optional[str] = None  # SHA256 of scenario_csv, written into the manifests
     takes_json: str = "{data}/egoexo4d/takes.json"
     takes_root: str = "{data}/egoexo4d/takes"
     video_pattern: str = "{takes_root}/{take_name}/frame_aligned_videos/downscaled/448/aria01_214-1.mp4"
@@ -43,8 +44,8 @@ class PathsCfg:
     frame_baseline_ckpt: str = "{data}/checkpoints/torchvision/mobilenet_v3_small-047dcff4.pth"
     frames_dir: str = "{run}/10_frames"
     traj_cache_dir: str = "{run}/traj_cache"
-    traj_dir: str = "{run}/01_traj"  # output of stage 01 (M08): one <take_name>.npz per take
-    pose_roots: List[str] = field(default_factory=list)  # dataset roots that contain split_manifest.csv (stage 01)
+    traj_dir: str = "{run}/01_traj"  # trajectories of the first pipeline: one <take_name>.npz per take
+    pose_roots: List[str] = field(default_factory=list)  # roots with split_manifest.csv (first pipeline)
 
 
 @dataclass
@@ -56,13 +57,13 @@ class DataCfg:
     duration_source: str = "takes_json"  # takes_json | video | trajectory
     traj_source: str = "aria_csv"  # aria_csv | converted_npz | camformer_npz
     traj_fps: float = 20.0
-    pose_src_fps: float = 30.0  # rate of the per-frame poses in Ego-Exo4D (stage 01)
-    pose_max_gap_frames: int = 15  # longer gaps in the source: no trajectory (stage 01)
+    pose_src_fps: float = 30.0  # rate of the per-frame poses in Ego-Exo4D
+    pose_max_gap_frames: int = 15  # longer gaps in the source: no trajectory
     min_traj_coverage: float = 0.9
     vertical_axis: int = 2  # "up" axis in the Aria world frame (z)
     out_of_range: str = "drop"  # drop | clamp: window that goes past the video or the trajectory
     short_take: str = "keep"  # keep | drop: takes shorter than the window
-    max_missing_frac: float = 0.02  # clips lost between stages above which we stop
+    max_missing_frac: float = 0.02  # share of clips lost between stages above which we stop (first pipeline)
     expected_split_counts: Optional[Dict[str, int]] = field(default_factory=dict)
 
 
@@ -93,8 +94,8 @@ class FoldsCfg:
     n_folds: int = 5
     inner_holdout_frac: float = 0.1
     seed: int = 0
-    group_by: str = "take"  # take | site (M03)
-    site_map: Optional[str] = None  # site -> fold: split.json kept in git, not recomputed (D6)
+    group_by: str = "take"  # take | site
+    site_map: Optional[str] = None  # site -> fold (first pipeline)
 
 
 @dataclass
@@ -132,7 +133,7 @@ class CamformerCfg:
     train: CamformerTrain = field(default_factory=CamformerTrain)
     context_s: Optional[float] = None  # None = same as the window
     pretrained: bool = True
-    freeze_encoder: bool = False  # M17: the checkpoint encoder stays frozen, we only train the head
+    freeze_encoder: bool = False  # the checkpoint encoder stays frozen, we only train the head
     init_head_from_ckpt: bool = False
     eval_source: str = "fold_ensemble"  # fold_ensemble | full
     seed: Optional[int] = None  # fine-tuning seed (None = global seed)
@@ -183,13 +184,13 @@ class FrameBaselineCfg:
     pretrained: bool = True
     batch_size: int = 64
     device: str = "auto"
-    w_grid_step: float = 0.1  # grid for the fusions with L½ (stage 45)
+    w_grid_step: float = 0.1  # grid for the fusions with the one-frame baseline (first pipeline)
     r_step: int = 5  # (r1, r2) grid of the three-level cascade
 
 
 @dataclass
 class HeadsCfg:
-    source: str = "probe"  # probe (25 + logistic regression) | finetune (stage 26)
+    source: str = "probe"  # probe | finetune (first pipeline)
     Cs: List[float] = field(default_factory=lambda: [0.01, 0.1, 1.0, 10.0])
     inner_cv: int = 3
     max_iter: int = 2000
@@ -197,7 +198,7 @@ class HeadsCfg:
 
 @dataclass
 class FusionCfg:
-    mode: str = "replace"  # replace (L1 replaces L0, M05) | fuse (log-linear, ablation)
+    mode: str = "replace"  # replace (EgoVLP's prediction replaces CamFormer's) | fuse (log-linear, first pipeline)
     w_grid_step: float = 0.05
 
 
@@ -214,7 +215,7 @@ class CostCfg:
 
 @dataclass
 class CompareCfg:
-    """CompareConfidence (M06): logistic regression that estimates P(L1 is right | z)."""
+    """CompareConfidence (first pipeline): logistic regression that estimates P(EgoVLP is right | z)."""
 
     Cs: List[float] = field(default_factory=lambda: [0.001, 0.01, 0.1, 1.0, 10.0])
     inner_cv: int = 3
@@ -234,14 +235,14 @@ class GateCfg:
     r_step: int = 1
     budgets: List[float] = field(default_factory=lambda: [0.25, 0.5])
     within_pts: float = 0.01  # "within 1 point of always_L1" (minimum cost, Pareto curve)
-    improvement_deltas: List[float] = field(default_factory=lambda: [0.0, 0.01])  # δ in I(δ) (M09)
-    bacc_min_takes: int = 5  # balanced accuracy: classes with at least this many takes in the split (M14)
+    improvement_deltas: List[float] = field(default_factory=lambda: [0.0, 0.01])  # δ in I(δ) (first pipeline)
+    bacc_min_takes: int = 5  # balanced accuracy: classes with at least this many takes in the split
     transfer_budgets: List[float] = field(default_factory=lambda: [0.25, 0.5])  # thresholds val → test (RQ1)
     operating_budget: float = 0.5
-    operating_rule: str = "budget"  # budget | within_pts (N28: lowest cost within within_pts of always_L1 on val)
+    operating_rule: str = "budget"  # budget | within_pts (first pipeline)
     bootstrap: int = 1000
     bootstrap_seed: int = 0
-    # N37: bootstrap unit (take | session) and groups of the gates' inner CV (take | session).
+    # Bootstrap unit (take | session) and groups of the gates' inner CV (take | session).
     # With session but no session column in the cache we fall back to take, with a warning in the log.
     bootstrap_unit: str = "take"
     inner_cv_groups: str = "take"
@@ -252,7 +253,7 @@ class GateCfg:
 
 @dataclass
 class GateV2HeadsCfg:
-    """Linear heads refit inside the nested CV (same protocol as scenario_preds/heads.py)."""
+    """Linear heads refit inside the nested CV (same protocol as training/heads.py in step 1)."""
 
     Cs: List[float] = field(default_factory=lambda: [0.001, 0.01, 0.1, 1.0, 10.0, 100.0])
     inner_cv: int = 3  # CV by session that picks C and the temperature
@@ -262,16 +263,16 @@ class GateV2HeadsCfg:
 
 @dataclass
 class GateV2Cfg:
-    """Gate v2 (N37, stage 56): nested CV by session on all takes, with cost and risk rules.
+    """The nested CV of step 3 (decision log, N37): by session on all takes, with cost and risk rules.
 
-    Levels for each outer fold k: (1) inner CV by session of the CamFormer heads on the outer train, which gives
+    Steps for each outer fold k: (1) inner CV by session of the CamFormer heads on the outer train, which gives
     the out-of-sample predictions the gate is trained on; (2) cross-fitting by session of the gate on the outer
     train, which gives out-of-sample scores for the calibrator and the thresholds; (3) heads, gate, calibrator
     and thresholds are frozen and applied to fold k."""
 
     outer_folds: int = 5
-    inner_folds: int = 5  # level 1
-    gate_folds: int = 5  # level 2
+    inner_folds: int = 5  # step 1
+    gate_folds: int = 5  # step 2
     repeats: List[int] = field(default_factory=lambda: [0, 1, 2])  # seed of the outer folds
     outer_l0: str = "refit"  # refit (head on the whole outer train) | inner_mean (mean of the inner models)
     heads: GateV2HeadsCfg = field(default_factory=GateV2HeadsCfg)
@@ -283,12 +284,13 @@ class GateV2Cfg:
     logreg_inner_cv: int = 3
     lgbm: Dict[str, Any] = field(default_factory=dict)
     reliability_alpha: float = 1.0
-    reliability_folds: int = 5  # N38: reliability of the fit rows computed out of fold (folds by session)
+    reliability_folds: int = 5  # reliability of the fit rows computed out of fold (folds by session; decision log, N38)
     calibration: str = "platt"  # platt | isotonic
-    # N38: rows of the outer train used to fit the calibrator and the thresholds (risk, acc_target, budget).
-    # all = as in the run of 18/11; pretrain_unseen = only the takes CamFormer did not see in pre-training (in real
-    # use every take is new to CamFormer). The scorer is always trained on all rows. If those rows contain fewer
-    # than calibration_min_errors errors we fall back to all, with a warning and the cal_population column.
+    # Rows of the outer train used to fit the calibrator and the thresholds (risk, acc_target, budget; decision
+    # log, N38). all = as in the pre-registered run; pretrain_unseen = only the takes CamFormer did not see in
+    # pre-training (in real use every take is new to CamFormer), the setting of the report. The scorer is always
+    # trained on all rows. If those rows contain fewer than calibration_min_errors errors we fall back to all,
+    # with a warning and the cal_population column.
     calibration_population: str = "all"
     calibration_min_errors: int = 10
     calibration_boot: int = 200  # session bootstrap replicates of the calibrator (r_up)
@@ -319,19 +321,19 @@ class GateV2Cfg:
 
 @dataclass
 class CostE2ECfg:
-    """End-to-end cost (stage 41, M10): time of each phase of L0 and L1, at batch size 1."""
+    """End-to-end cost (first pipeline): time of each phase of CamFormer and EgoVLP, at batch size 1."""
 
     n_clips: int = 200  # sample stratified by class
-    n_warmup: int = 5  # warm-up clips, discarded
+    n_warmup: int = 5  # warm-up runs, discarded
     passes: int = 2  # we report the second pass (files cached) and state the first
     seed: int = 0
 
 
 @dataclass
 class SiteDiagCfg:
-    """Site diagnostics (stage 27, M02): linear probe on the L1 CLS tokens, train and val only."""
+    """Site diagnostics (first pipeline): linear probe on EgoVLP's CLS tokens, train and val only."""
 
-    C: float = 0.1  # regularisation of the logistic regression (as in check_site.py of v1)
+    C: float = 0.1  # regularisation of the logistic regression
     max_iter: int = 500
     cv_folds: int = 5  # GroupKFold by take and by session (how readable the site is, CV of the class)
 
@@ -389,7 +391,7 @@ def deep_merge(base: Dict[str, Any], over: Dict[str, Any]) -> Dict[str, Any]:
 
 def _parse_set(item: str) -> Dict[str, Any]:
     if "=" not in item:
-        raise ValueError(f"override non valido (atteso chiave=valore): {item!r}")
+        raise ValueError(f"invalid override (expected key=value): {item!r}")
     key, raw = item.split("=", 1)
     value = yaml.safe_load(raw)
     node: Dict[str, Any] = {}
@@ -418,21 +420,21 @@ def _coerce(value: Any, typ: Any, where: str) -> Any:
         return _coerce(value, args[0], where)
     if origin in (list, List):
         if not isinstance(value, (list, tuple)):
-            raise TypeError(f"{where}: attesa una lista, trovato {value!r}")
+            raise TypeError(f"{where}: expected a list, found {value!r}")
         (inner,) = get_args(typ) or (Any,)
         return [_coerce(v, inner, f"{where}[{i}]") for i, v in enumerate(value)]
     if origin in (dict, Dict):
         if not isinstance(value, dict):
-            raise TypeError(f"{where}: atteso un dict, trovato {value!r}")
+            raise TypeError(f"{where}: expected a dict, found {value!r}")
         _, inner = get_args(typ) or (Any, Any)
         return {k: _coerce(v, inner, f"{where}.{k}") for k, v in value.items()}
     if typ is bool:
         if isinstance(value, bool):
             return value
-        raise TypeError(f"{where}: atteso true/false, trovato {value!r}")
+        raise TypeError(f"{where}: expected true/false, found {value!r}")
     if typ is int:
         if isinstance(value, bool):
-            raise TypeError(f"{where}: atteso un intero, trovato {value!r}")
+            raise TypeError(f"{where}: expected an integer, found {value!r}")
         if isinstance(value, int):
             return value
         if isinstance(value, float) and value.is_integer():
@@ -442,10 +444,10 @@ def _coerce(value: Any, typ: Any, where: str) -> Any:
                 return int(value)
             except ValueError:
                 pass
-        raise TypeError(f"{where}: atteso un intero, trovato {value!r}")
+        raise TypeError(f"{where}: expected an integer, found {value!r}")
     if typ is float:
         if isinstance(value, bool):
-            raise TypeError(f"{where}: atteso un numero, trovato {value!r}")
+            raise TypeError(f"{where}: expected a number, found {value!r}")
         if isinstance(value, (int, float)):
             return float(value)
         if isinstance(value, str):
@@ -453,24 +455,24 @@ def _coerce(value: Any, typ: Any, where: str) -> Any:
                 return float(value)
             except ValueError:
                 pass
-        raise TypeError(f"{where}: atteso un numero, trovato {value!r}")
+        raise TypeError(f"{where}: expected a number, found {value!r}")
     if typ is str:
         if isinstance(value, str):
             return value
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             return str(value)
-        raise TypeError(f"{where}: attesa una stringa, trovato {value!r}")
+        raise TypeError(f"{where}: expected a string, found {value!r}")
     return value
 
 
 def _build(cls: type, data: Dict[str, Any], where: str) -> Any:
     if not isinstance(data, dict):
-        raise TypeError(f"{where or 'config'}: atteso un dict, trovato {type(data).__name__}")
+        raise TypeError(f"{where or 'config'}: expected a dict, found {type(data).__name__}")
     hints = get_type_hints(cls)
     names = {f.name for f in fields(cls)}
     unknown = set(data) - names
     if unknown:
-        raise KeyError(f"chiavi sconosciute in {where or 'config'}: {sorted(unknown)}")
+        raise KeyError(f"unknown keys in {where or 'config'}: {sorted(unknown)}")
     kwargs = {}
     for name, value in data.items():
         typ = hints[name]
@@ -483,7 +485,7 @@ def _build(cls: type, data: Dict[str, Any], where: str) -> Any:
 
 def _one_of(errors: List[str], where: str, value: Any, allowed: Sequence[Any]) -> None:
     if value not in allowed:
-        errors.append(f"{where}={value!r} non ammesso (valori: {list(allowed)})")
+        errors.append(f"{where}={value!r} not allowed (values: {list(allowed)})")
 
 
 def validate_config(cfg: Config) -> None:
@@ -493,7 +495,7 @@ def validate_config(cfg: Config) -> None:
     _one_of(e, "data.duration_source", d.duration_source, ["takes_json", "video", "trajectory"])
     _one_of(e, "data.traj_source", d.traj_source, ["aria_csv", "converted_npz", "camformer_npz"])
     if d.pose_src_fps <= 0 or d.pose_max_gap_frames < 1:
-        e.append("data.pose_src_fps > 0 e data.pose_max_gap_frames >= 1")
+        e.append("data.pose_src_fps > 0 and data.pose_max_gap_frames >= 1")
     _one_of(e, "data.out_of_range", d.out_of_range, ["drop", "clamp"])
     _one_of(e, "data.short_take", d.short_take, ["keep", "drop"])
     _one_of(e, "data.vertical_axis", d.vertical_axis, [0, 1, 2])
@@ -501,44 +503,45 @@ def validate_config(cfg: Config) -> None:
         e.append("data.window_s > 0, data.n_windows >= 1, data.traj_fps > 0")
     _one_of(e, "data.window_placement", d.window_placement, ["center", "uniform"])
     if d.window_stride_s is not None and (d.window_stride_s <= 0 or d.window_placement != "center"):
-        e.append("data.window_stride_s > 0, e solo con data.window_placement = center")
+        e.append("data.window_stride_s > 0, and only with data.window_placement = center")
     if not 0 < d.min_traj_coverage <= 1 or not 0 <= d.max_missing_frac <= 1:
-        e.append("data.min_traj_coverage in (0, 1] e data.max_missing_frac in [0, 1]")
+        e.append("data.min_traj_coverage in (0, 1] and data.max_missing_frac in [0, 1]")
     _one_of(e, "alignment.mode", a.mode, ["same_origin", "device_us"])
     if a.scale <= 0:
         e.append("alignment.scale > 0")
     _one_of(e, "frames.decoder", fr.decoder, ["auto", "decord", "pyav"])
     _one_of(e, "frames.pre_resize_mode", fr.pre_resize_mode, ["bilinear", "bicubic"])
     if not (fr.size <= fr.crop <= fr.pre_resize) or fr.n_frames < 1:
-        e.append("frames: size <= crop <= pre_resize e n_frames >= 1")
+        e.append("frames: size <= crop <= pre_resize and n_frames >= 1")
     if fo.n_folds < 2 or not 0 < fo.inner_holdout_frac < 0.5:
-        e.append("folds.n_folds >= 2 e folds.inner_holdout_frac in (0, 0.5)")
+        e.append("folds.n_folds >= 2 and folds.inner_holdout_frac in (0, 0.5)")
     _one_of(e, "folds.group_by", fo.group_by, ["take", "site"])
     if fo.group_by == "site" and not fo.site_map:
-        e.append("folds.site_map è obbligatorio con folds.group_by=site")
+        e.append("folds.site_map is required with folds.group_by=site")
     _one_of(e, "camformer.arch.pose_encoding", cam.arch.pose_encoding, ["abs7d", "rel9d", "rel9d_grav"])
     _one_of(e, "camformer.eval_source", cam.eval_source, ["fold_ensemble", "full"])
     _one_of(e, "camformer.train.monitor", cam.train.monitor, ["val_loss", "val_acc"])
     _one_of(e, "camformer.train.optimizer", cam.train.optimizer.lower(), ["adamw"])
     if cam.context_s is not None and cam.context_s < d.window_s:
-        e.append("camformer.context_s deve essere >= data.window_s (o null)")
+        e.append("camformer.context_s must be >= data.window_s (or null)")
     if cam.freeze_encoder and not cam.pretrained:
-        e.append("camformer.freeze_encoder richiede camformer.pretrained=true (congelare pesi casuali non ha senso)")
+        e.append("camformer.freeze_encoder needs camformer.pretrained=true (freezing random weights makes no sense)")
     if cam.mc_dropout_passes < 0 or cam.train.lr <= 0:
-        e.append("camformer.mc_dropout_passes >= 0 e camformer.train.lr > 0")
+        e.append("camformer.mc_dropout_passes >= 0 and camformer.train.lr > 0")
     if len(ev.frame_indices) != ev.arch.num_frames:
         e.append(
-            f"egovlp.frame_indices ha {len(ev.frame_indices)} elementi, egovlp.arch.num_frames=" f"{ev.arch.num_frames}"
+            f"egovlp.frame_indices has {len(ev.frame_indices)} elements, egovlp.arch.num_frames="
+            f"{ev.arch.num_frames}"
         )
     if any(i < 0 or i >= fr.n_frames for i in ev.frame_indices):
-        e.append(f"egovlp.frame_indices {ev.frame_indices} fuori da [0, frames.n_frames={fr.n_frames})")
+        e.append(f"egovlp.frame_indices {ev.frame_indices} outside [0, frames.n_frames={fr.n_frames})")
     if len(ev.norm_mean) != 3 or len(ev.norm_std) != 3:
-        e.append("egovlp.norm_mean e norm_std: 3 valori")
+        e.append("egovlp.norm_mean and norm_std: 3 values")
     fb = cfg.frame_baseline
     if not 0 <= fb.frame_index < fr.n_frames or fb.size < 16 or not 1 <= fb.r_step <= 100:
         e.append("frame_baseline: frame_index in [0, n_frames), size >= 16, r_step in [1, 100]")
     _one_of(e, "fusion.mode", cfg.fusion.mode, ["fuse", "replace"])
-    _one_of(e, "heads.source", cfg.heads.source, ["probe"])  # we do not carry over the fine-tuning of L1 (M12)
+    _one_of(e, "heads.source", cfg.heads.source, ["probe"])  # EgoVLP is never fine-tuned
     if not 0 < cfg.fusion.w_grid_step <= 1:
         e.append("fusion.w_grid_step in (0, 1]")
     _one_of(e, "cost.counter", cfg.cost.counter, ["fvcore", "torch", "analytic"])
@@ -546,19 +549,19 @@ def validate_config(cfg: Config) -> None:
     if g.operating_rule not in ("budget", "within_pts"):
         e.append("gate.operating_rule: budget | within_pts")
     if not all(0 < b <= 1 for b in g.budgets) or not 0 < g.operating_budget <= 1:
-        e.append("gate.budgets e gate.operating_budget in (0, 1]")
+        e.append("gate.budgets and gate.operating_budget in (0, 1]")
     if not 1 <= g.r_step <= 100:
         e.append("gate.r_step in [1, 100]")
     if not g.improvement_deltas or not all(0 <= d < 1 for d in g.improvement_deltas):
-        e.append("gate.improvement_deltas: lista non vuota di valori in [0, 1)")
+        e.append("gate.improvement_deltas: non-empty list of values in [0, 1)")
     if g.bacc_min_takes < 1 or not 0 <= g.within_pts < 1:
-        e.append("gate.bacc_min_takes >= 1 e gate.within_pts in [0, 1)")
+        e.append("gate.bacc_min_takes >= 1 and gate.within_pts in [0, 1)")
     if not g.transfer_budgets or not all(0 < b <= 1 for b in g.transfer_budgets):
-        e.append("gate.transfer_budgets: lista non vuota di valori in (0, 1]")
+        e.append("gate.transfer_budgets: non-empty list of values in (0, 1]")
     if any(len(p) != 2 for p in g.comparisons):
-        e.append("gate.comparisons: coppie [A, B]")
+        e.append("gate.comparisons: pairs [A, B]")
     if not g.compare.Cs or g.compare.inner_cv < 2:
-        e.append("gate.compare.Cs non vuoto e gate.compare.inner_cv >= 2")
+        e.append("gate.compare.Cs not empty and gate.compare.inner_cv >= 2")
     ce = cfg.cost_e2e
     if ce.n_clips < 1 or ce.n_warmup < 0 or ce.passes < 1:
         e.append("cost_e2e: n_clips >= 1, n_warmup >= 0, passes >= 1")
@@ -566,7 +569,7 @@ def validate_config(cfg: Config) -> None:
     if sd.C <= 0 or sd.max_iter < 1 or sd.cv_folds < 2:
         e.append("site_diag: C > 0, max_iter >= 1, cv_folds >= 2")
     if e:
-        raise ValueError("config non valida:\n  - " + "\n  - ".join(e))
+        raise ValueError("invalid config:\n  - " + "\n  - ".join(e))
 
 
 def config_from_dict(data: Dict[str, Any]) -> Config:
@@ -595,7 +598,7 @@ def load_config(
     files.extend(Path(p) for p in extra_files)
     for path in files:
         if not path.exists():
-            raise FileNotFoundError(f"file di config mancante: {path}")
+            raise FileNotFoundError(f"missing config file: {path}")
         merged = deep_merge(merged, load_yaml(path))
     for item in overrides:
         merged = deep_merge(merged, _parse_set(item))

@@ -32,16 +32,16 @@ def _expand(obj: Any) -> Any:
 
 def apply_override(cfg: Dict[str, Any], item: str) -> None:
     if "=" not in item:
-        raise ValueError(f"--set vuole chiave=valore, trovato {item!r}")
+        raise ValueError(f"--set needs key=value, found {item!r}")
     key, raw = item.split("=", 1)
     parts = key.split(".")
     node = cfg
     for p in parts[:-1]:
         if not isinstance(node, dict) or p not in node:
-            raise KeyError(f"--set: chiave sconosciuta {key!r}")
+            raise KeyError(f"--set: unknown key {key!r}")
         node = node[p]
     if not isinstance(node, dict) or parts[-1] not in node:
-        raise KeyError(f"--set: chiave sconosciuta {key!r}")
+        raise KeyError(f"--set: unknown key {key!r}")
     node[parts[-1]] = yaml.safe_load(raw)
 
 
@@ -57,7 +57,7 @@ def path(value: str) -> Path:
     """Path from a config value, with a clear error if an undefined variable is left in it."""
     m = _ENV.search(str(value))
     if m:
-        raise EnvironmentError(f"variabile d'ambiente {m.group(1)} non definita (usata in {value!r}): vedi hpc/env.sh")
+        raise EnvironmentError(f"environment variable {m.group(1)} is not set (used in {value!r}): see hpc/features_env.sh")
     return Path(value).expanduser()
 
 

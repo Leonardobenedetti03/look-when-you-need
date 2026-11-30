@@ -1,18 +1,19 @@
-"""Nested CV of the gate v2 for one outer partition (one "repeat").
+"""Nested cross-validation of the cascade for one outer partition (one "repeat"), Section 5.1 of the report.
 
 For each outer fold k (the takes of the fold are evaluated, the rest is the outer train):
 
-1. **Level 1, heads.** CV by session inside the outer train: the CamFormer head trained on the other inner
+1. Step 1, heads. CV by session inside the outer train: the CamFormer head trained on the other inner
    folds predicts the inner fold, which gives out-of-sample predictions ``P_in`` on the whole outer train.
    Then the CamFormer and EgoVLP heads are refit on the whole outer train and predict fold k (with
    ``outer_l0 = inner_mean``, CamFormer uses the mean of the inner models instead of the refit).
-2. **Level 2, gate.** Cross-fitting by session on the outer train with ``P_in``: the scorer trained on the
+2. Step 2, gate. Cross-fitting by session on the outer train with ``P_in``: the scorer trained on the
    other gate folds gives out-of-sample scores ``s_cf``. From ``s_cf`` we fit the calibrator and the thresholds
    of the ``risk``, ``acc_target`` and ``budget`` rules. Then the scorer is refit on the whole outer train.
-3. **Level 3, application.** Score, risk and decisions on fold k, with everything frozen.
+3. Step 3, decisions. Score, risk and decisions on fold k, with everything frozen.
 
-The gate target is e = 1 − c0 (CamFormer is wrong). If EgoVLP is always right, this is the expected benefit
-Δ(z) of the optimal rule. EgoVLP's correctness is measured only at level 3, for the evaluation.
+The gate target is e = 1 − c0, where c0 = 1 when CamFormer is right (η0 in the report). If EgoVLP is always
+right, this is the expected benefit Δ(z) of the optimal rule. EgoVLP's correctness is used only in step 3, for
+the evaluation.
 Takes without a CamFormer embedding never enter the fits and always go to EgoVLP.
 """
 
@@ -45,8 +46,8 @@ def outer_assignment(data: ScenarioData, gcfg, repeat: int) -> np.ndarray:
 
 
 def calibration_rows(data: ScenarioData, tr0: np.ndarray, e_in: np.ndarray, gcfg, repeat: int, k: int):
-    """Mask over the rows ``tr0`` of the outer train used for the calibrator and the thresholds (N38), and the
-    population actually used.
+    """Mask over the rows ``tr0`` of the outer train used for the calibrator and the thresholds, and the
+    population actually used (decision log, N38).
 
     It uses only train metadata (``camformer_pretrain``). The decision on the evaluated takes is the usual one,
     score -> risk -> rule, with no metadata."""
@@ -54,12 +55,12 @@ def calibration_rows(data: ScenarioData, tr0: np.ndarray, e_in: np.ndarray, gcfg
     if pop == "all":
         return np.ones(len(tr0), bool), "all"
     if pop != "pretrain_unseen":
-        raise ValueError(f"gate_v2.calibration_population sconosciuto: {pop!r} (all | pretrain_unseen)")
+        raise ValueError(f"unknown gate_v2.calibration_population: {pop!r} (all | pretrain_unseen)")
     m = data.takes.camformer_pretrain.astype(str).str.lower().to_numpy()[tr0] != "train"
     n_err, n_sess = int(e_in[m].sum()), len(np.unique(data.sessions[tr0][m]))
     if n_err < int(getattr(gcfg, "calibration_min_errors", 10)) or n_sess < 2:
         log.warning(
-            "repeat %d fold %d: %d errori in %d sessioni non viste dal pre-addestramento: calibro su tutte",
+            "repeat %d fold %d: %d errors in %d sessions not seen in pre-training: calibrating on all takes",
             repeat,
             k,
             n_err,
@@ -70,7 +71,7 @@ def calibration_rows(data: ScenarioData, tr0: np.ndarray, e_in: np.ndarray, gcfg
 
 
 def run_fold(data: ScenarioData, gcfg, repeat: int, k: int, fold: np.ndarray) -> Dict[str, object]:
-    """Levels 1–3 for outer fold k. Returns per-take rows, thresholds, the head logs and the importances."""
+    """Steps 1–3 for outer fold k. Returns per-take rows, thresholds, the head logs and the importances."""
     y, sess, C = data.y, data.sessions, len(data.classes)
     te = np.flatnonzero(fold == k)
     tr = np.flatnonzero(fold != k)
@@ -78,7 +79,7 @@ def run_fold(data: ScenarioData, gcfg, repeat: int, k: int, fold: np.ndarray) ->
     te0 = te[data.has_l0[te]]
     heads_log: List[dict] = []
 
-    # Level 1: out-of-sample CamFormer predictions on the outer train
+    # Step 1: out-of-sample CamFormer predictions on the outer train
     inner = session_folds(y[tr0], sess[tr0], gcfg.inner_folds, _seed(repeat, k, 2))
     P_in = np.full((len(tr0), C), np.nan)
     inner_models = []
@@ -99,7 +100,7 @@ def run_fold(data: ScenarioData, gcfg, repeat: int, k: int, fold: np.ndarray) ->
             }
         )
     if not np.isfinite(P_in).all():
-        raise RuntimeError("predizioni interne mancanti: fold interne incomplete")
+        raise RuntimeError("missing inner predictions: incomplete inner folds")
 
     # Outer heads: CamFormer and EgoVLP fitted on the outer train, predictions on fold k
     P_out = np.full((len(te), C), np.nan)
@@ -123,14 +124,14 @@ def run_fold(data: ScenarioData, gcfg, repeat: int, k: int, fold: np.ndarray) ->
         if len(te0):
             P_out[pos0] = np.mean([h.predict_proba(data.X_cam[te0]) for h in inner_models], axis=0)
     else:
-        raise ValueError(f"gate_v2.outer_l0 sconosciuto: {gcfg.outer_l0!r} (refit | inner_mean)")
+        raise ValueError(f"unknown gate_v2.outer_l0: {gcfg.outer_l0!r} (refit | inner_mean)")
     h1 = fit_head(data.X_vid[tr], y[tr], sess[tr], C, gcfg.heads, _seed(repeat, k, 5))
     heads_log.append(
         {"repeat": repeat, "fold": k, "level": "outer", "model": "egovlp", "C": h1.C, "T": h1.T, "n_fit": len(tr)}
     )
     V_out = h1.predict_proba(data.X_vid[te])
 
-    # Level 2: the gate, cross-fitted on the outer train
+    # Step 2: the gate, cross-fitted on the outer train
     y_in, s_in, M_in = y[tr0], sess[tr0], data.motion[tr0]
     e_in = (P_in.argmax(1) != y_in).astype(int)
     gfold = session_folds(y_in, s_in, gcfg.gate_folds, _seed(repeat, k, 6))
@@ -192,7 +193,7 @@ def run_fold(data: ScenarioData, gcfg, repeat: int, k: int, fold: np.ndarray) ->
             for f, v in final.importance().items()
         ]
     log.info(
-        "repeat %d fold %d: %d take valutate, %d nel train esterno (%d errori di CamFormer fuori campione)",
+        "repeat %d fold %d: %d takes evaluated, %d in the outer train (%d out-of-sample CamFormer errors)",
         repeat,
         k,
         len(te),
@@ -215,7 +216,7 @@ def run_all(data: ScenarioData, gcfg, n_jobs: int = 1) -> Dict[str, pd.DataFrame
     takes = pd.concat([x["takes"] for x in res], ignore_index=True)
     n_rep = takes.groupby("repeat").take_name.nunique()
     if (n_rep != len(data)).any():
-        raise RuntimeError(f"take valutate per repeat {n_rep.to_dict()} != {len(data)}")
+        raise RuntimeError(f"takes evaluated per repeat {n_rep.to_dict()} != {len(data)}")
     return {
         "takes": takes,
         "thresholds": pd.DataFrame([t for x in res for t in x["thresholds"]]),

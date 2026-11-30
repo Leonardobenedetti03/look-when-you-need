@@ -1,7 +1,7 @@
-"""Reading the outputs of scenario_preds. Shared by the old bridge stage 44 and by the gate v2 (stage 56, N37).
+"""Reading the outputs of step 1 (the feature run) for the nested CV.
 
-These functions used to live in the script ``44_scenario_bridge.py``. We moved them here unchanged, so that
-the gate v2 computes motion exactly like the cache of the gate v1.
+These functions come from a bridge script of our first pipeline that read the same files. We moved them here
+unchanged, so motion is computed exactly as it was there.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from src.cascade.data.motion import MOTION_FEATURES, motion_features
 
 
 def compute_windows(duration_s: float, length_s: float, n_windows: int, placement: str) -> List[Tuple[float, float]]:
-    """Same as ``data/windows.py::compute_windows`` (once ``scenario/windows.py``), so the windows match."""
+    """Same as ``compute_windows`` in ``data/windows.py``, so the windows match."""
     if not np.isfinite(duration_s) or duration_s <= 0:
         return []
     if duration_s <= length_s:
@@ -26,7 +26,7 @@ def compute_windows(duration_s: float, length_s: float, n_windows: int, placemen
         mid = duration_s / 2.0
         centers = [mid + (i - (n_windows - 1) / 2.0) * length_s for i in range(n_windows)]
     else:
-        raise ValueError(f"window.placement sconosciuto: {placement!r}")
+        raise ValueError(f"unknown window.placement: {placement!r}")
     out = []
     for c in centers:
         start = min(max(c - length_s / 2.0, 0.0), duration_s - length_s)
@@ -51,6 +51,6 @@ def take_motion(traj_path: Path, windows, fps: float, vertical_axis: int) -> dic
 
 
 def load_npz(path: Path) -> Dict[str, np.ndarray]:
-    """``take_name -> embedding`` from the ``features/<model>.npz`` file of scenario_preds."""
+    """``take_name -> embedding`` from the ``features/<model>.npz`` file of step 1."""
     with np.load(path) as z:
         return {str(n): x for n, x in zip(z["take_name"], z["X"])}

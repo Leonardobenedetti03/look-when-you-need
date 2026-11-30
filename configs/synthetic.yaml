@@ -9,7 +9,7 @@ paths:
   video_pattern: "{takes_root}/{take_name}/aria01_214-1.mp4"
   video_glob: "{takes_root}/{take_name}/*214-1*.mp4"
   traj_pattern: "{takes_root}/{take_name}/closed_loop_trajectory.csv"
-  pose_roots: ["{data}"]   # fake per-frame poses, same layout as the real source (stage 01)
+  pose_roots: ["{data}"]   # fake per-frame poses, same layout as the real source
   camformer_ckpt: "{data}/checkpoints/missing.pt"
   egovlp_ckpt: "{data}/checkpoints/missing.pth"
 data:

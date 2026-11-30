@@ -1,1 +1,1 @@
-"""Wrappers for the two levels, CamFormer (L0) and TimeSformer-EgoVLP (L1), plus the gates."""
+"""The two frozen models, CamFormer (L0) and EgoVLP (L1), and the gates."""

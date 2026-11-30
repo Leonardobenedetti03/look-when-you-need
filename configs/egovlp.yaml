@@ -1,4 +1,4 @@
-# L1: TimeSformer with EgoVLP weights (third_party/EgoVLP), frozen backbone.
+# EgoVLP (L1): a TimeSformer with EgoVLP weights (third_party/EgoVLP), frozen backbone, for steps 2 and 3.
 egovlp:
   arch:
     img_size: 224
@@ -21,7 +21,7 @@ egovlp:
     enabled: true
     text_model: distilbert-base-uncased
     temperature: 0.05
-    # Prompts in the style of Ego4D narrations, keys = name in labels.yaml.
+    # Zero-shot prompts of the first pipeline, in the style of Ego4D narrations, keys = name in labels.yaml.
     prompts:
       Basketball: "#C C plays basketball on a court"
       Dance: "#C C dances"

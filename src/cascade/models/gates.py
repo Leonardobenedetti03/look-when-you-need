@@ -1,22 +1,20 @@
-"""Features and scorers of the gate v2. A higher score means CamFormer is more likely to be wrong.
+"""Features and scorers of the gate (Section 3.3 of the report). A higher score means CamFormer is more likely to be
+wrong.
 
 Features (only from CamFormer and the trajectory):
 - ``A``: logit of p_max (clipped), top-1 − top-2 margin, normalised entropy;
-- ``B``: reliability of the predicted class (share of CamFormer's correct predictions for that class, smoothed as
-  (k + α)/(n + 2α)) and a flag "top-1 and top-2 are both procedural". The reliability of a new row is estimated
-  on all the fit rows. For a fit row it is computed OUT OF FOLD (N38): we split the fit rows into K folds by
-  session (stratified by predicted class), and each fold gets the reliability computed on the others. So the
-  outcome of a row weighs about 1/(takes in the fold) on its own value, as in the gate v1, which left the fold
-  out. The version used in the run of 18/11 (job 772601) left out only the row's own session. Inside the training
-  set, its value, (correct − correct in the session)/(predicted − predicted in the session), was a decreasing
-  function of the session's outcomes, and with one-take sessions (the median) it is exactly leave-one-out. Its
-  correlation with the error within a class was 0.6–0.95 on the real data, and LightGBM learned a reversed rule;
+- ``B``: reliability of the predicted class, that is the share of CamFormer's correct predictions for that class,
+  smoothed as (k + a)/(n + 2a) with a = 1 (so (k + 1)/(n + 2), as in the report), and a flag "top-1 and top-2 are
+  both procedural". For a new row the reliability comes from all the fit rows. For a fit row it is computed out of
+  fold: we split the fit rows into K folds by session (stratified by predicted class), and each fold gets the value
+  computed on the others, so a take's own outcome does not enter its feature. The pre-registered run left out
+  only the take's own session, which leaked the outcome into the feature (decision log, N38);
 - ``C``: camera motion (``motion.MOTION_FEATURES``), imputed with the median of the fit rows.
 
 Scorers:
 - ``thr_maxprob``: 1 − p_max, no fit (the reference);
 - ``class_rule``: 1 if the predicted class is procedural, 0 otherwise (a per-class rule used as a gate);
-- ``logreg_<groups>``: imputation, standardisation and logistic regression WITHOUT class weights (so it gives an
+- ``logreg_<groups>``: imputation, standardisation and logistic regression without class weights (so it gives an
   error probability), C chosen by CV grouped by session (log-loss);
 - ``lgbm_<groups>``: LightGBM with small trees and early stopping on a holdout split by session.
 """
@@ -57,7 +55,7 @@ class FeatureBuilder:
     def __init__(self, groups: List[str], procedural: np.ndarray, alpha: float = 1.0, n_folds: int = 5) -> None:
         bad = set(groups) - {"A", "B", "C"}
         if bad:
-            raise ValueError(f"gruppi sconosciuti: {sorted(bad)}")
+            raise ValueError(f"unknown groups: {sorted(bad)}")
         self.groups, self.proc, self.alpha = list(groups), np.asarray(procedural, bool), float(alpha)
         self.n_folds = int(n_folds)
         self.n_pred = self.n_corr = None
@@ -77,19 +75,19 @@ class FeatureBuilder:
             k = min(self.n_folds, len(np.unique(s)))
             rel = np.full(len(P), self._rate(np.zeros(1), np.zeros(1))[0])  # a single session: only the prior
             if k >= 2:
-                fold = session_folds(pred, s, k, seed)  # stratified by PREDICTED class: no labels used
+                fold = session_folds(pred, s, k, seed)  # stratified by the predicted class, so no labels are used
                 for j in range(k):
                     m = fold == j
                     n_out = self.n_pred - np.bincount(pred[m], minlength=C)
                     k_out = self.n_corr - np.bincount(pred[m], weights=corr[m], minlength=C)
                     rel[m] = self._rate(n_out, k_out)[pred[m]]
             else:
-                log.warning("affidabilità fuori fold: una sola sessione nel fit, uso il solo prior")
+                log.warning("out-of-fold reliability: only one session in the fit, using the prior alone")
             self.train_reliability = rel
         return self
 
     def reliability(self, P: np.ndarray) -> np.ndarray:
-        """Reliability for NEW rows: counts from all the fit rows."""
+        """Reliability for new rows: counts from all the fit rows."""
         pred = P.argmax(1)
         return self._rate(self.n_pred[pred], self.n_corr[pred])
 
@@ -101,12 +99,12 @@ class FeatureBuilder:
                 mats.append(group_a(P))
             elif g == "B":
                 if self.n_pred is None:
-                    raise RuntimeError("FeatureBuilder.fit prima di transform con il gruppo B")
+                    raise RuntimeError("call FeatureBuilder.fit before transform with group B")
                 top2 = np.argsort(-P, axis=1, kind="stable")[:, :2]
                 flag = (self.proc[top2[:, 0]] & self.proc[top2[:, 1]]).astype(float)
                 if training:
                     if self.train_reliability is None or len(self.train_reliability) != len(P):
-                        raise RuntimeError("transform(training=True) vuole le stesse righe di fit")
+                        raise RuntimeError("transform(training=True) needs the same rows as fit")
                     rel = self.train_reliability
                 else:
                     rel = self.reliability(P)
@@ -195,7 +193,7 @@ class LogRegScorer(Scorer):
         cv = session_cv(e, sessions, self.inner_cv, seed)
         if cv is None:
             self.constant = float(np.mean(e))
-            log.warning("%s: errori in meno di 2 sessioni, score costante %.4f", self.name, self.constant)
+            log.warning("%s: errors in fewer than 2 sessions, constant score %.4f", self.name, self.constant)
             return self
         self.model = make_pipeline(
             SimpleImputer(strategy="median"),
@@ -238,7 +236,7 @@ class LGBMScorer(Scorer):
         cv = session_cv(e, sessions, max(2, int(round(1.0 / self.valid_frac))), seed)
         if cv is None or e.sum() < 4:
             self.constant = float(np.mean(e))
-            log.warning("%s: troppo pochi errori, score costante %.4f", self.name, self.constant)
+            log.warning("%s: too few errors, constant score %.4f", self.name, self.constant)
             return self
         tr, va = cv[0]
         self.model = lgb.LGBMClassifier(random_state=seed, verbose=-1, **self.params)
@@ -268,7 +266,7 @@ class LGBMScorer(Scorer):
 def _groups(suffix: str) -> List[str]:
     groups = list(suffix)
     if not groups or set(groups) - set("ABC") or groups[0] != "A":
-        raise ValueError(f"gruppi non validi {suffix!r}: il primo deve essere A, poi B e/o C")
+        raise ValueError(f"invalid groups {suffix!r}: the first must be A, then B and/or C")
     return groups
 
 
@@ -299,7 +297,7 @@ def _make_scorer(name: str, gcfg, procedural: np.ndarray) -> Scorer:
             "force_row_wise": True,
         }
         return LGBMScorer(name, _groups(name[5:]), procedural, a, params)
-    raise ValueError(f"scorer sconosciuto: {name!r}")
+    raise ValueError(f"unknown scorer: {name!r}")
 
 
 def check_scorers(names: List[str], gcfg, procedural: np.ndarray) -> None:

@@ -18,7 +18,7 @@ FPS_VIDEO = 30
 DUR = 10.0
 X_TRUE = Rotation.from_euler("y", 90, degrees=True).as_matrix()  # camera -> device of the fake Aria
 
-pytestmark = pytest.mark.skipif(not (REPO / "models" / "cm_encoder.py").exists(), reason="repository CamFormer assente")
+pytestmark = pytest.mark.skipif(not (REPO / "models" / "cm_encoder.py").exists(), reason="CamFormer repository missing")
 
 
 def _video(path: Path, color: int, n: int) -> None:
@@ -262,7 +262,7 @@ def test_select(run, tmp_path):
         _main(st, sets)
     _main("heads", sets + ["heads.Cs=[1.0]"], "--models", "camformer", "--skip-check")
     os.environ["SCENARIO_RUN_DIR"] = str(tmp_path / "sel")
-    with pytest.raises(RuntimeError, match="diverse"):
+    with pytest.raises(RuntimeError, match="differ"):
         _main("select", sets, "--candidates", cands[0], str(d))
     # a candidate that opened the test is not allowed
     os.environ["SCENARIO_RUN_DIR"] = cands[0]

@@ -59,7 +59,7 @@ def json_default(o: object) -> object:
         return o.tolist()
     if isinstance(o, Path):
         return str(o)
-    raise TypeError(f"non serializzabile in JSON: {type(o)}")
+    raise TypeError(f"not JSON serializable: {type(o)}")
 
 
 def write_csv(df, path: Path, **kwargs: Any) -> None:

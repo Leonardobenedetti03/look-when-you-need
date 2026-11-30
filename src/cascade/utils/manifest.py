@@ -1,4 +1,4 @@
-"""Stage manifests: a completion marker plus a check that the config has not changed.
+"""Stage manifests: a completion marker plus a check that the config has not changed (steps 2 and 3).
 
 When a stage has written all its outputs, it writes ``<run_dir>/_manifest/<stage>[.<part>].json`` last. The
 file holds the effective config, the config keys that determine the output (``STAGE_KEYS``), the list of
@@ -6,7 +6,7 @@ outputs, the commit, the library versions, the command line and the seed. ``part
 (``shard003of020``) and folds (``fold2``) apart.
 
 Rules:
-- a stage is skipped only if the manifest **and** the outputs exist and the current config matches the
+- a stage is skipped only if both the manifest and the outputs exist and the current config matches the
   manifest on the stage keys. If it differs we stop, so outputs of different configs never end up in the
   same run_dir;
 - outputs without a manifest mean the run was interrupted, so the stage runs again;
@@ -110,8 +110,8 @@ STAGE_KEYS: Dict[str, List[str]] = {
     "52_seeds": ["gate", "fusion.mode"],
 }
 
-# [M07] A change of split or folds must invalidate everything that depends on it. Without these keys,
-# is_done() would treat a downstream stage computed on the old folds as "already done" and skip it.
+# Stages of the first pipeline: a change of split or folds must invalidate everything that depends on it.
+# Without these keys, is_done() would treat a downstream stage computed on the old folds as "already done" and skip it.
 SPLIT_KEYS = ["paths.scenario_csv", "paths.split_sha256", "folds"]
 SPLIT_DEPENDENT_STAGES = (
     "20_camformer",
@@ -125,12 +125,12 @@ SPLIT_DEPENDENT_STAGES = (
 for _stage in SPLIT_DEPENDENT_STAGES:
     STAGE_KEYS[_stage] = STAGE_KEYS[_stage] + [k for k in SPLIT_KEYS if k not in STAGE_KEYS[_stage]]
 
-# [I2] Same problem for the clip definition: rerunning stage 00 with another window, duration or trajectory
-# source must invalidate frames, features, predictions and caches. Stage 00 also takes the hash of the split
-# (a changed CSV with the same name changes clips.csv), and stage 41 now has its own keys.
+# Same problem for the clip definition of the first pipeline: another window, duration or trajectory source
+# must invalidate frames, features, predictions and caches. The inventory stage also takes the hash of the split
+# (a changed CSV with the same name changes clips.csv).
 STAGE_KEYS["00_inventory"].append("paths.split_sha256")
-# N37: without keys, the manifest of stage 56 did not record the config, and a run with a changed gate_v2
-# looked "already complete". The path of the scenario_preds run is in the manifest's extra field.
+# Step 3 (folder 56_gate_v2): without these keys a run with a changed gate_v2 section would look "already
+# complete". The path of the feature run is in the manifest's extra field.
 STAGE_KEYS["56_gate_v2"] = ["gate_v2", "data.vertical_axis"]
 STAGE_KEYS["41_cost_e2e"] = [
     "cost_e2e",
@@ -208,7 +208,7 @@ def write_manifest(
     outs = [str(p) for p in outputs]
     missing = [o for o in outs if not Path(o).exists()]
     if missing:
-        raise RuntimeError(f"{stage}: manifest richiesto ma mancano output {missing[:3]}")
+        raise RuntimeError(f"{stage}: manifest required but outputs are missing {missing[:3]}")
     info = {
         "stage": stage,
         "part": part,
@@ -239,9 +239,9 @@ def check_keys(stage: str, manifest: dict, cfg_dict: dict, *, ignore: Sequence[s
     diff = diff_subsets(old, new)
     if diff:
         raise ConfigMismatch(
-            f"lo stadio {stage} (parte {manifest.get('part')}) è stato eseguito con una config diversa: "
+            f"stage {stage} (part {manifest.get('part')}) was run with a different config: "
             + "; ".join(diff[:6])
-            + ". Usa la stessa config, oppure un --run-name diverso, oppure rifai lo stadio con --overwrite."
+            + ". Use the same config, a different --run-name, or redo the stage with --overwrite."
         )
 
 
@@ -252,7 +252,7 @@ def is_done(run_dir: Path, stage: str, cfg_dict: dict, outputs: Iterable[Path], 
     if m is None:
         if outs and any(Path(o).exists() for o in outs):
             log.warning(
-                "%s%s: output presenti ma senza manifest (esecuzione interrotta?): li rifaccio",
+                "%s%s: outputs present but no manifest (interrupted run?): redoing them",
                 stage,
                 f" [{part}]" if part else "",
             )
@@ -288,32 +288,32 @@ def require_stage(
             ms = [read_json(single)]
         else:
             if not found:
-                raise FileNotFoundError(f"stadio {stage} non eseguito (nessun manifest in {mdir})")
+                raise FileNotFoundError(f"stage {stage} not run (no manifest in {mdir})")
             nums = {}
             for f in found:
                 g = _SHARD.search(f.name)
                 nums.setdefault(int(g.group(2)), set()).add(int(g.group(1)))
             if len(nums) > 1:
                 raise RuntimeError(
-                    f"stadio {stage}: manifest con numeri di shard diversi {sorted(nums)}: "
-                    "pulisci _manifest/ o rifai lo stadio con un solo --num-shards"
+                    f"stage {stage}: manifests with different shard counts {sorted(nums)}: "
+                    "clean _manifest/ or redo the stage with a single --num-shards"
                 )
             ((n, ids),) = nums.items()
             missing = sorted(set(range(n)) - ids)
             if missing:
-                raise RuntimeError(f"stadio {stage}: mancano gli shard {missing} su {n} (job falliti?)")
+                raise RuntimeError(f"stage {stage}: shards {missing} missing out of {n} (failed jobs?)")
             ms = [read_json(f) for f in found]
     elif parts is not None:
         ms = []
         for p in parts:
             m = read_manifest(run_dir, stage, p)
             if m is None:
-                raise FileNotFoundError(f"stadio {stage}: parte {p} non completata (manca il manifest)")
+                raise FileNotFoundError(f"stage {stage}: part {p} not completed (manifest missing)")
             ms.append(m)
     else:
         m = read_manifest(run_dir, stage)
         if m is None:
-            raise FileNotFoundError(f"stadio {stage} non completato (manca {manifest_path(run_dir, stage)})")
+            raise FileNotFoundError(f"stage {stage} not completed (missing {manifest_path(run_dir, stage)})")
         ms = [m]
     for m in ms:
         check_keys(stage, m, cfg_dict, ignore=ignore)
@@ -323,7 +323,7 @@ def require_stage(
 def build_run_manifest(run_dir: Path) -> dict:
     """Summary of the run from the manifests of all stages: for each stage and part, the commit, the command,
     the seed, the library versions, the config keys and the outputs. It goes to ``<run_dir>/run_manifest.json``
-    (written by stage 55 and by ``60_make_report.sh``)."""
+    (first pipeline, not used in the report)."""
     mdir = Path(run_dir) / MANIFEST_DIR
     stages: Dict[str, dict] = {}
     commits, versions = set(), {}

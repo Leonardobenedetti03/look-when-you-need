@@ -1,6 +1,6 @@
 #!/bin/bash
-# hpc/features_env.sh - cluster settings and paths for the feature pipeline. Starting values from the cascade v2 runbook
-# (checked on 15/11). Change the personal ones here or in hpc/features_env.local.sh (read first, not kept in git).
+# hpc/features_env.sh - cluster settings and paths for the feature pipeline (step 1), with the values we used on
+# the Bocconi cluster. Change the personal ones here or in hpc/features_env.local.sh (read first, not kept in git).
 _here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ -f "$_here/features_env.local.sh" ]]; then source "$_here/features_env.local.sh"; fi
 unset _here
@@ -11,7 +11,7 @@ export SLURM_QOS="${SLURM_QOS:-stud}"
 export CPU_PARTITION="${CPU_PARTITION:-stud}"
 export GPU_PARTITION="${GPU_PARTITION:-stud}"
 export GPU_GRES="${GPU_GRES:-gpu:1}"
-export VENV="${VENV:-$HOME/venvs/cascade-v2}"          # the cascade v2 environment already has everything (torch cu121, av, decord, sklearn)
+export VENV="${VENV:-$HOME/venvs/cascade-v2}"          # made by hpc/setup_env.sh: torch cu121, av, decord, sklearn
 
 # Data, weights, outputs
 export CAMFORMER_REPO="${CAMFORMER_REPO:-$HOME/seeing_without_pixels}"   # git clone https://github.com/google-deepmind/seeing_without_pixels

@@ -250,10 +250,10 @@ Result files are in `results/nested_cv/report_n38_cal/` unless another folder is
 | 3.4 From scores to decisions | `training/calibration.py`, `evaluation/rules.py` | `thresholds.csv`, `calibration.csv` |
 | 3.5 Cost accounting | `evaluation/cost.py`, `models/gmac/`, `scripts/02_count_gmac.py` | `cost_vs_egovlp.csv` |
 | 4 Datasets | `data/takes.py`, `data/poses.py`, `data/windows.py`, `data/video.py` | `results/features/` |
-| 5.1 Protocol | `evaluation/nested_cv.py`, `data/folds.py`, `evaluation/metrics.py` (session bootstrap, Holm) | `outer_folds.csv` |
-| Tab. 1, Fig. 2, 5.2 (RQ1) | `evaluation/metrics.py`, `evaluation/curves.py` | `metrics.csv`, `cost_vs_egovlp.csv`, `curves.csv`; drawn in `results/report/` |
+| 5.1 Protocol | `evaluation/nested_cv.py`, `data/folds.py`, `evaluation/metrics.py` (Holm), `evaluation/curves.py` (session bootstrap) | `outer_folds.csv` |
+| Tab. 1, Fig. 2, 5.2 (RQ1) | `evaluation/metrics.py` | `metrics.csv`, `cost_vs_egovlp.csv`, `curves.csv`; drawn in `results/report/` |
 | 5.2, remaining errors | `scripts/07_list_residual_errors.py` | `takes.csv.gz`; list in `results/report/residual_errors.md` |
-| Tab. 2, 5.3 (RQ2) | `evaluation/metrics.py`, `evaluation/curves.py` | `auc.csv`, `curves.csv`, `comparisons.csv`, `procedural.csv`; table in `results/report/` |
+| Tab. 2, 5.3 (RQ2) | `evaluation/metrics.py` | `auc.csv`, `curves.csv`, `comparisons.csv`, `procedural.csv`; table in `results/report/` |
 | Tab. 3 | `scripts/06_make_report_tables.py` | `takes.csv.gz`; table in `results/report/` |
 | 5.4 Why motion does not help | `models/gates.py` | `importance.csv` |
 | 5.5, Fig. 3 Calibration and guarantee | `training/calibration.py`, `evaluation/rules.py` | `calibration.csv`, `thresholds.csv`; figure in `results/report/` |

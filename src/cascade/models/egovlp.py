@@ -1,7 +1,7 @@
-"""Frozen EgoVLP: one 768-d CLS per window (stage ``feat-egovlp``).
+"""Frozen EgoVLP: one 768-d CLS per window (the ``feat-egovlp`` stage of step 1).
 
-Video branch of ``EgoVLP/model/model.py::FrozenInTime``: SpaceTimeTransformer (copy in ``vendor/``, the same
-as in cascade v2) with head/pre_logits/fc = Identity. Module names match the checkpoint, which we load after
+Video branch of ``EgoVLP/model/model.py::FrozenInTime``: SpaceTimeTransformer (our copy in ``vendor/``) with
+head/pre_logits/fc = Identity. Module names match the checkpoint, which we load after
 removing ``module.``. Input ``[B, T, 3, H, W]``, ImageNet-normalised.
 """
 
@@ -89,8 +89,8 @@ def load_weights(model, ckpt: Path) -> None:
     sub = {k: v for k, v in sd.items() if k.startswith(("video_model.", "vid_proj."))}
     res = model.load_state_dict(sub, strict=False)
     if res.missing_keys:
-        raise RuntimeError(f"{ckpt}: mancano {len(res.missing_keys)} chiavi del modello video (es. {res.missing_keys[:5]})")
-    log.info("EgoVLP: %d chiavi video caricate, %d altre ignorate", len(sub), len(sd) - len(sub))
+        raise RuntimeError(f"{ckpt}: {len(res.missing_keys)} keys of the video model missing (e.g. {res.missing_keys[:5]})")
+    log.info("EgoVLP: %d video keys loaded, %d others ignored", len(sub), len(sd) - len(sub))
 
 
 def normalize(frames_uint8: np.ndarray, mean: Sequence[float], std: Sequence[float]):
@@ -123,7 +123,7 @@ class WindowFrames:
             fr = preprocess(raw, e["pre_resize"], e["crop"], e["size"])
             ok = True
         except Exception as ex:  # noqa: BLE001 - an unreadable clip does not stop the stage
-            log.warning("%s: decodifica fallita (%s)", it["video_path"], ex)
+            log.warning("%s: decoding failed (%s)", it["video_path"], ex)
             fr = np.zeros((len(e["frame_indices"]), e["size"], e["size"], 3), np.uint8)
             ok = False
         return {"frames": fr, "ok": ok, "i": i}

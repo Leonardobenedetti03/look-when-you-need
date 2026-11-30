@@ -1,4 +1,6 @@
-"""Feature pipeline:  python scripts/01_extract_features.py <stage> [--config FILE] [--set k=v] [--overwrite]
+"""Step 1 of the README, the feature pipeline.
+
+    python scripts/01_extract_features.py <stage> [--config FILE] [--set k=v] [--overwrite]
 
 The default config is configs/features.yaml.
 
@@ -16,7 +18,7 @@ Stages, in order:
   select          picks on val the pose variant and the number of windows among candidate runs (CPU)
                   --candidates DIR [DIR ...]: runs made with heads --models camformer --skip-check
 
-Exits with code 3 if the pre-registered check fails, so the downstream jobs (the gate) do not start.
+Exits with code 3 if the pre-registered check fails, so the SLURM jobs that depend on it do not start.
 """
 
 from __future__ import annotations
@@ -73,7 +75,7 @@ def read_index(run_dir: Path) -> pd.DataFrame:
 
 def check_loss(n_lost: int, n_total: int, max_frac: float, what: str) -> None:
     if n_total and n_lost / n_total > max_frac:
-        raise RuntimeError(f"{what}: perse {n_lost}/{n_total} take (> {max_frac:.0%}). Vedi lo status dello stadio.")
+        raise RuntimeError(f"{what}: lost {n_lost}/{n_total} takes (> {max_frac:.0%}). See the status file of the stage.")
 
 
 def take_windows(row, wcfg: dict):
@@ -89,30 +91,30 @@ def stage_index(cfg, run_dir, args, log):
     out = run_dir / "index" / "takes.csv"
     key = C.section_hash(cfg, STAGE_KEYS["index"])
     if io.is_done(run_dir, "index", key, [out], args.overwrite):
-        log.info("index già fatto")
+        log.info("index already done")
         return
     repo = None
     try:
         repo = C.path(cfg["camformer"]["repo"])
     except EnvironmentError:
-        log.warning("CAMFORMER_REPO non definito: colonna camformer_pretrain vuota")
+        log.warning("CAMFORMER_REPO is not set: the camformer_pretrain column stays empty")
     df = build_index(cfg, repo)
     exp = cfg["data"]["expected_takes"]
     if exp is not None and len(df) != int(exp):
-        raise RuntimeError(f"index: {len(df)} take invece di {exp} (data.expected_takes)")
+        raise RuntimeError(f"index: {len(df)} takes instead of {exp} (data.expected_takes)")
     io.write_csv(df, out)
     s = summary(df, cfg["window"]["length_s"])
     io.write_json(s, run_dir / "index" / "summary.json")
     check_loss(int(df.video_path.isna().sum()), len(df), cfg["data"]["max_missing_frac"], "index: video")
     off = df.split_official.str.lower() == "val"
-    log.info("val ufficiale (prima del taglio), take e sessioni per classe:\n%s",
+    log.info("official val (before the cut), takes and sessions per class:\n%s",
              df[off].groupby("label").agg(takes=("take_name", "size"), sessions=("session", "nunique")))
-    log.info("indice: %d take\n%s", len(df), pd.crosstab(df.label, df.split, margins=True))
-    log.info("sessioni sia nel train sia in val/test: %d (%d take di val/test)",
+    log.info("index: %d takes\n%s", len(df), pd.crosstab(df.label, df.split, margins=True))
+    log.info("sessions in both train and val/test: %d (%d val/test takes)",
              s["sessions_train_and_eval"]["n"], s["sessions_train_and_eval"]["takes_eval"])
-    log.info("take viste dal pretraining di CamFormer:\n%s", pd.crosstab(df.split, df.camformer_pretrain))
+    log.info("takes seen by CamFormer's pre-training:\n%s", pd.crosstab(df.split, df.camformer_pretrain))
     if cfg["split"]["mode"] == "official" and cfg["split"]["official_val"]["mode"] == "undecided":
-        log.warning("taglio val/test non deciso (split.official_val.mode = undecided): heads non partirà")
+        log.warning("val/test cut not decided (split.official_val.mode = undecided): heads will not start")
     io.mark_done(run_dir, "index", key)
 
 
@@ -124,7 +126,7 @@ def stage_traj(cfg, run_dir, args, log):
     status_path = tdir / "status.csv"
     key = C.section_hash(cfg, STAGE_KEYS["traj"])
     if io.is_done(run_dir, "traj", key, [status_path], args.overwrite):
-        log.info("traj già fatto")
+        log.info("traj already done")
         return
     rows = []
     for i, r in enumerate(takes.itertuples(index=False)):
@@ -146,17 +148,17 @@ def stage_traj(cfg, run_dir, args, log):
             row["status"] = f"error:{type(e).__name__}"
         rows.append(row)
         if (i + 1) % 100 == 0:
-            log.info("traiettorie: %d/%d", i + 1, len(takes))
+            log.info("trajectories: %d/%d", i + 1, len(takes))
     st = pd.DataFrame(rows)
     st["has_gap"] = st.n_missing_src > 0
     io.write_csv(st, status_path)
-    log.info("esiti:\n%s", st.status.value_counts())
-    log.info("take con buchi interni nella sorgente delle pose: %d (atteso dal report: %s)",
+    log.info("outcomes:\n%s", st.status.value_counts())
+    log.info("takes with gaps inside the pose source: %d (expected from the report: %s)",
              int(st.has_gap.sum()), cfg["data"]["expected_gap_takes"])
-    log.info("take con le pose che iniziano dopo il frame 0: %d", int((st.first_src_frame > 0).sum()))
+    log.info("takes whose poses start after frame 0: %d", int((st.first_src_frame > 0).sum()))
     lost = int((st.status != "ok").sum())
     if lost and cfg["poses"]["source"] == "aria_csv" and (st.status == "no_aria_csv").any():
-        log.warning("%d take senza closed_loop_trajectory.csv: --set poses.fallback_to_json=true per usare i JSON", int((st.status == "no_aria_csv").sum()))
+        log.warning("%d takes without closed_loop_trajectory.csv: --set poses.fallback_to_json=true to use the JSON files", int((st.status == "no_aria_csv").sum()))
     check_loss(lost, len(st), cfg["data"]["max_missing_frac"], "traj")
     io.mark_done(run_dir, "traj", key)
 
@@ -177,7 +179,7 @@ def stage_check_up(cfg, run_dir, args, log):
         except Exception as e:  # noqa: BLE001
             log.warning("%s: %s", r.take_name, e)
     if not rows:
-        raise RuntimeError("nessuna take leggibile")
+        raise RuntimeError("no readable take")
     df = pd.DataFrame(rows)
     up = df[["up_x", "up_y", "up_z"]].to_numpy()
     per_take = [suggest_cam_to_device(u)["roll_k"] for u in up]
@@ -187,11 +189,11 @@ def stage_check_up(cfg, run_dir, args, log):
     pitch = float(df.pitch_deg_median.median())
     warnings_ = []
     if agree < 0.9:
-        warnings_.append(f"il rollio suggerito vale solo per il {agree:.0%} delle take: guardare per_take.csv")
+        warnings_.append(f"the suggested roll holds for only {agree:.0%} of the takes: look at per_take.csv")
     if pitch > 10:
-        warnings_.append("in media la camera guarda IN ALTO: probabile asse z del mondo verso il basso (gravità e token di gravità sbagliati)")
+        warnings_.append("on average the camera looks up: the world z axis probably points down (wrong gravity and gravity token)")
     if sug["residual_roll_deg"] > 20:
-        warnings_.append(f"rollio residuo di {sug['residual_roll_deg']:.0f}°: il montaggio non è a multipli di 90°, valutare check-frame")
+        warnings_.append(f"residual roll of {sug['residual_roll_deg']:.0f}°: the mount is not a multiple of 90°, try check-frame")
     out = {
         "n_takes": int(len(df)),
         "mean_up_in_camera": np.round(up.mean(0), 4).tolist(),
@@ -205,9 +207,9 @@ def stage_check_up(cfg, run_dir, args, log):
     }
     io.write_csv(df, run_dir / "check_up" / "per_take.csv")
     io.write_json(out, run_dir / "check_up" / "summary.json")
-    log.info("check-up: alto medio nel frame camera %s, inclinazione mediana %.1f°, rollio suggerito %d° (accordo %.0f%%, residuo %.1f°)",
+    log.info("check-up: mean up vector in the camera frame %s, median pitch %.1f°, suggested roll %d° (agreement %.0f%%, residual %.1f°)",
              out["mean_up_in_camera"], pitch, sug["roll_deg"], 100 * agree, sug["residual_roll_deg"])
-    log.info("X suggerita %s; coincide con la config: %s", sug["json_cam_to_device"], out["matches_current"])
+    log.info("suggested X %s; same as the config: %s", sug["json_cam_to_device"], out["matches_current"])
     for w in warnings_:
         log.warning(w)
 
@@ -228,7 +230,7 @@ def stage_check_frame(cfg, run_dir, args, log):
         except Exception as e:  # noqa: BLE001
             log.warning("%s: %s", r.take_name, e)
     if not rows:
-        raise RuntimeError("nessuna take con entrambe le sorgenti utilizzabile")
+        raise RuntimeError("no take with both sources usable")
     df = pd.DataFrame(rows)
     good = df[df.residual_deg_median < 5.0]
     X = average_rotations([np.array(x) for x in good.json_cam_to_device]) if len(good) else None
@@ -245,7 +247,7 @@ def stage_check_frame(cfg, run_dir, args, log):
     io.write_csv(df.assign(json_cam_to_device=df.json_cam_to_device.map(str), json_world_rotation=df.json_world_rotation.map(str)), run_dir / "check_frame" / "per_take.csv")
     io.write_json(out, run_dir / "check_frame" / "summary.json")
     log.info("check-frame: %s", out)
-    log.info("Se spread e residuo sono piccoli, copiare le due matrici in poses.json_cam_to_device / json_world_rotation.")
+    log.info("If spread and residual are small, copy the two matrices into poses.json_cam_to_device / json_world_rotation.")
 
 
 def stage_feat_camformer(cfg, run_dir, args, log):
@@ -258,7 +260,7 @@ def stage_feat_camformer(cfg, run_dir, args, log):
     out = run_dir / "features" / "camformer.npz"
     key = C.section_hash(cfg, STAGE_KEYS["feat-camformer"])
     if io.is_done(run_dir, "feat-camformer", key, [out], args.overwrite):
-        log.info("feat-camformer già fatto")
+        log.info("feat-camformer already done")
         return
     io.require(run_dir, "traj")
     takes = read_index(run_dir)
@@ -291,7 +293,7 @@ def stage_feat_camformer(cfg, run_dir, args, log):
         status.append("ok" if got else "low_coverage")
     t_start = time.time()
     emb = cf.embed(model, items, ccfg["batch_size"], device)
-    log.info("CamFormer: %d finestre in %.1fs", len(items), time.time() - t_start)
+    log.info("CamFormer: %d windows in %.1fs", len(items), time.time() - t_start)
     X = np.full((len(takes), ccfg["output_dim"]), np.nan, np.float32)
     n_win = np.zeros(len(takes), int)
     owner = np.asarray(owner)
@@ -299,9 +301,8 @@ def stage_feat_camformer(cfg, run_dir, args, log):
         X[i] = emb[owner == i].mean(0)
         n_win[i] = int((owner == i).sum())
     st = pd.Series(status)
-    log.info("esiti:\n%s", st.value_counts())
+    log.info("outcomes:\n%s", st.value_counts())
     # takes without an embedding stay in the predictions without cam_pred, and the gate sends them to EgoVLP
-    # (decision log, audit item 3)
     check_loss(int((st != "ok").sum()), len(st), ccfg.get("max_missing_frac", cfg["data"]["max_missing_frac"]), "feat-camformer")
     io.save_npz(out, take_name=takes.take_name.to_numpy().astype(str), X=X, n_windows=n_win, status=st.to_numpy().astype(str))
     io.mark_done(run_dir, "feat-camformer", key)
@@ -317,7 +318,7 @@ def stage_feat_egovlp(cfg, run_dir, args, log):
     out = run_dir / "features" / "egovlp.npz"
     key = C.section_hash(cfg, STAGE_KEYS["feat-egovlp"])
     if io.is_done(run_dir, "feat-egovlp", key, [out], args.overwrite):
-        log.info("feat-egovlp già fatto")
+        log.info("feat-egovlp already done")
         return
     takes = read_index(run_dir)
     items, owner = [], []
@@ -344,7 +345,7 @@ def stage_feat_egovlp(cfg, run_dir, args, log):
             emb[b["i"]] = cls
             done += len(b["i"])
             if done % (20 * ecfg["batch_size"]) < ecfg["batch_size"]:
-                log.info("EgoVLP: %d/%d finestre (%.0fs)", done, len(items), time.time() - t_start)
+                log.info("EgoVLP: %d/%d windows (%.0fs)", done, len(items), time.time() - t_start)
     X = np.full((len(takes), ecfg["embed_dim"]), np.nan, np.float32)
     n_win = np.zeros(len(takes), int)
     owner = np.asarray(owner)
@@ -368,14 +369,14 @@ def stage_heads(cfg, run_dir, args, log):
     hcfg, ccfg = cfg["heads"], cfg["check"]
     seeds = list(cfg["split"]["fold_seeds"])
     if cfg["split"]["mode"] == "official" and cfg["split"]["official_val"]["mode"] == "undecided":
-        raise RuntimeError("split.official_val.mode = undecided: decidere il taglio val/test (registro) e rifare index --overwrite")
+        raise RuntimeError("split.official_val.mode = undecided: decide the val/test cut (decision log) and rerun index --overwrite")
     flags = {"models": sorted(args.models), "eval_test": bool(args.eval_test), "skip_check": bool(args.skip_check)}
     key = C.section_hash(dict(cfg, _args=flags), STAGE_KEYS["heads"] + ["_args"])
     check_path = run_dir / "check.json"
     if io.is_done(run_dir, "heads", key, [run_dir / "predictions.csv"], args.overwrite):
-        log.info("heads già fatto")
+        log.info("heads already done")
         if not args.skip_check and check_path.exists() and not io_json(check_path)["passed"]:
-            log.error("controllo pre-registrato FALLITO (vedi %s): ci si ferma", check_path)
+            log.error("pre-registered check FAILED (see %s): stopping", check_path)
             sys.exit(CHECK_FAILED)
         return
     fold_cols = [f"fold_s{s}" for s in seeds]
@@ -386,7 +387,7 @@ def stage_heads(cfg, run_dir, args, log):
         io.require(run_dir, f"feat-{m}")
         z = np.load(f)
         if list(z["take_name"]) != takes.take_name.tolist():
-            raise RuntimeError(f"{f}: ordine delle take diverso dall'indice: rifare feat-{m}")
+            raise RuntimeError(f"{f}: take order differs from the index: rerun feat-{m}")
         res, fold_tab = cross_fit_seeds(z["X"].astype(np.float64), takes, len(classes), hcfg, seeds)
         P = res["probs"]
         has = np.isfinite(P).all(1)
@@ -427,19 +428,19 @@ def stage_heads(cfg, run_dir, args, log):
     passed = True
     if not args.skip_check:
         if ccfg["model"] not in per_model:
-            raise RuntimeError(f"check.model = {ccfg['model']} non è tra i modelli valutati {args.models}")
+            raise RuntimeError(f"check.model = {ccfg['model']} is not among the evaluated models {args.models}")
         res = preregistered_check(per_model[ccfg["model"]], classes, ccfg, hcfg)
         io.write_json(res, check_path)
         passed = res["passed"]
-        log.info("controllo pre-registrato su %s (%s): bacc=%.3f (soglia %.2f) CI=%s caso=%.3f; richiamo sotto %s: %s; "
-                 "classi assenti dal train: %s; classi senza take nello split: %s; take senza embedding: %d -> %s",
+        log.info("pre-registered check on %s (%s): bacc=%.3f (threshold %.2f) CI=%s chance=%.3f; recall below %s: %s; "
+                 "classes absent from train: %s; classes without takes in the split: %s; takes without embedding: %d -> %s",
                  res["model"], res["split"], res["bacc"], res["min_bacc"], res["bacc_ci"], res["chance"], res["min_recall"],
-                 res["classes_below_min_recall"] or "nessuna", res["classes_absent_in_train"] or "nessuna",
-                 res["classes_missing_in_split"] or "nessuna", res["n_no_embedding"],
-                 "SUPERATO" if passed else "FALLITO")
+                 res["classes_below_min_recall"] or "none", res["classes_absent_in_train"] or "none",
+                 res["classes_missing_in_split"] or "none", res["n_no_embedding"],
+                 "PASSED" if passed else "FAILED")
     io.mark_done(run_dir, "heads", key, flags)
     if not passed:
-        log.error("controllo pre-registrato FALLITO: ci si ferma qui (vedi %s)", check_path)
+        log.error("pre-registered check FAILED: stopping here (see %s)", check_path)
         sys.exit(CHECK_FAILED)
 
 
@@ -457,7 +458,7 @@ def pose_variant(m) -> str:
 
 
 def stage_select(cfg, run_dir, args, log):
-    """Pick on VAL the pose variant and the number of windows (decision log, audit item 1).
+    """Pick on val the pose variant and the number of windows (results/features/input_variant_selection/).
 
     Each candidate is a full run up to ``heads --models camformer --skip-check`` with the same config except for
     ``poses.json_cam_to_device`` and ``window.n_windows``. Pre-registered rule: highest balanced accuracy of
@@ -467,17 +468,17 @@ def stage_select(cfg, run_dir, args, log):
     import json
 
     if not args.candidates:
-        raise ValueError("select: servono --candidates DIR [DIR ...]")
+        raise ValueError("select: needs --candidates DIR [DIR ...]")
     rows, ref_idx, ref_key = [], None, None
     fixed = ["data", "labels", "split", "camformer", "heads", "check"]
     for c in map(Path, args.candidates):
         io.require(c, "heads")
         m = json.loads((c / "heads" / "camformer" / "metrics.json").read_text())
         if "test" in m:
-            raise RuntimeError(f"{c}: metriche del test presenti (--eval-test): la candidata non è ammessa")
+            raise RuntimeError(f"{c}: test metrics present (--eval-test): the candidate is not allowed")
         val = m.get("val")
         if val is None:
-            raise RuntimeError(f"{c}: nessuna metrica di val (serve split.official_val.mode = split)")
+            raise RuntimeError(f"{c}: no val metrics (needs split.official_val.mode = split)")
         ccfg = json.loads((c / "configs" / "heads.json").read_text())
         rest = dict({k: ccfg[k] for k in fixed},
                     poses={k: v for k, v in ccfg["poses"].items() if k != "json_cam_to_device"},
@@ -488,7 +489,7 @@ def stage_select(cfg, run_dir, args, log):
         if ref_key is None:
             ref_key, ref_idx = key, idx_key
         elif key != ref_key or idx_key != ref_idx:
-            raise RuntimeError(f"{c}: config o divisione diverse dalla prima candidata (cambiano solo pose e finestre)")
+            raise RuntimeError(f"{c}: config or split differ from the first candidate (only poses and windows may change)")
         X = ccfg["poses"]["json_cam_to_device"]
         rows.append({"run_dir": str(c), "variant": pose_variant(X), "json_cam_to_device": X,
                      "n_windows": int(ccfg["window"]["n_windows"]), "val_bacc": float(val["bacc"]),
@@ -502,8 +503,8 @@ def stage_select(cfg, run_dir, args, log):
     io.write_json(out, run_dir / "select" / "selection.json")
     io.write_csv(pd.DataFrame(rank).drop(columns=["json_cam_to_device"]), run_dir / "select" / "candidates.csv")
     for r in rank:
-        log.info("%-14s finestre=%d  bacc val=%.4f  CI=%s  (%s)", r["variant"], r["n_windows"], r["val_bacc"], r["val_bacc_ci"], r["run_dir"])
-    log.info("scelta: %s, %d finestre. Run finale con:  %s", best["variant"], best["n_windows"], "  ".join(f"--set '{x}'" for x in sets))
+        log.info("%-14s windows=%d  val bacc=%.4f  CI=%s  (%s)", r["variant"], r["n_windows"], r["val_bacc"], r["val_bacc_ci"], r["run_dir"])
+    log.info("chosen: %s, %d windows. Final run with:  %s", best["variant"], best["n_windows"], "  ".join(f"--set '{x}'" for x in sets))
 
 
 def io_json(path: Path) -> dict:
@@ -533,25 +534,25 @@ STAGES = {
 
 
 def main(argv=None) -> None:
-    p = argparse.ArgumentParser(prog="python -m scenario", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(prog="python scripts/01_extract_features.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("stage", choices=list(STAGES))
     p.add_argument("--config", default=str(Path(__file__).resolve().parents[1] / "configs" / "features.yaml"))
-    p.add_argument("--set", dest="overrides", action="append", default=[], metavar="CHIAVE=VALORE")
-    p.add_argument("--overwrite", action="store_true", help="rifà lo stadio anche se già completo")
-    p.add_argument("--models", nargs="+", default=list(MODELS), choices=MODELS, help="heads: modelli da valutare")
-    p.add_argument("--eval-test", action="store_true", help="heads: metriche e predizioni del test (una volta, alla fine)")
-    p.add_argument("--skip-check", action="store_true", help="heads: salta il controllo pre-registrato (analisi secondarie)")
-    p.add_argument("--candidates", nargs="+", default=[], help="select: run_dir delle run candidate")
-    p.add_argument("--n-check", type=int, default=20, help="check-up / check-frame: take per classe (0 = tutte, solo check-up)")
+    p.add_argument("--set", dest="overrides", action="append", default=[], metavar="KEY=VALUE")
+    p.add_argument("--overwrite", action="store_true", help="redo the stage even if it is complete")
+    p.add_argument("--models", nargs="+", default=list(MODELS), choices=MODELS, help="heads: models to evaluate")
+    p.add_argument("--eval-test", action="store_true", help="heads: test metrics and predictions (once, at the end)")
+    p.add_argument("--skip-check", action="store_true", help="heads: skip the pre-registered check (secondary analyses)")
+    p.add_argument("--candidates", nargs="+", default=[], help="select: run_dir of the candidate runs")
+    p.add_argument("--n-check", type=int, default=20, help="check-up / check-frame: takes per class (0 = all, check-up only)")
     args = p.parse_args(argv)
     cfg = C.load_config(Path(args.config), args.overrides)
     run_dir = C.path(cfg["run_dir"])
     run_dir.mkdir(parents=True, exist_ok=True)
     log = setup_logging(run_dir, args.stage)
     io.write_json(cfg, run_dir / "configs" / f"{args.stage}.json")
-    log.info("stadio %s, run_dir %s", args.stage, run_dir)
+    log.info("stage %s, run_dir %s", args.stage, run_dir)
     STAGES[args.stage](cfg, run_dir, args, log)
-    log.info("fine %s", args.stage)
+    log.info("end of %s", args.stage)
 
 
 if __name__ == "__main__":

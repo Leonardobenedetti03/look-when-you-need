@@ -1,4 +1,6 @@
-"""L1: TimeSformer (SpaceTimeTransformer) with EgoVLP weights, frozen backbone.
+"""EgoVLP (L1) as used to count GMACs in ``scripts/02_count_gmac.py``: a TimeSformer (SpaceTimeTransformer) with
+EgoVLP weights, frozen backbone. The model in the report is ``models/egovlp.py``; the zero-shot text branch below
+comes from our first pipeline and is not used in the report.
 
 Same structure as ``EgoVLP/model/model.py::FrozenInTime``, restricted to the video branch:
 ``video_model`` (ViT-B/16, 768-d CLS, ``head``/``pre_logits``/``fc`` = Identity) and
@@ -9,7 +11,7 @@ Input and normalisation (from ``data_loader/transforms.py`` and ``model.forward`
 normalised with the ImageNet per-channel mean/std, tensor ``[B, T, C, H, W]`` (T = 4 frames at 224 px in
 zero-shot / pre-training).
 
-Zero-shot: DistilBERT text, ``last_hidden_state[:, 0]`` → ``txt_proj = ReLU, Linear(768, 256)``
+Zero-shot (first pipeline): DistilBERT text, ``last_hidden_state[:, 0]`` → ``txt_proj = ReLU, Linear(768, 256)``
 (``compute_text``); logit = video–text cosine similarity / temperature.
 """
 
@@ -82,7 +84,7 @@ def _tolerant_pickle():
             try:
                 return super().find_class(module, name)
             except (ModuleNotFoundError, AttributeError):
-                log.info("checkpoint: classe %s.%s non importabile, sostituita da un segnaposto", module, name)
+                log.info("checkpoint: class %s.%s cannot be imported, replaced by a placeholder", module, name)
                 return _Missing
 
     mod = types.ModuleType("tolerant_pickle")
@@ -119,18 +121,18 @@ def load_video_weights(model, sd: Dict) -> Dict[str, List[str]]:
             new = torch.zeros_like(cur)
             new[:, : loaded.shape[1]] = loaded
             sd[key] = new
-        log.info("temporal_embed adattato da %d a %d frame", loaded.shape[1], n_cur)
+        log.info("temporal_embed adapted from %d to %d frames", loaded.shape[1], n_cur)
     sub = {k: v for k, v in sd.items() if k.startswith(("video_model.", "vid_proj."))}
     res = model.load_state_dict(sub, strict=False)
     other = sorted(set(sd) - set(sub))
     log.info(
-        "pesi EgoVLP: %d chiavi video caricate, %d chiavi non video ignorate (es. %s)", len(sub), len(other), other[:3]
+        "EgoVLP weights: %d video keys loaded, %d non-video keys ignored (e.g. %s)", len(sub), len(other), other[:3]
     )
     if res.unexpected_keys:
-        log.warning("chiavi inattese: %s", res.unexpected_keys[:10])
+        log.warning("unexpected keys: %s", res.unexpected_keys[:10])
     if res.missing_keys:
         raise RuntimeError(
-            f"pesi EgoVLP: mancano {len(res.missing_keys)} chiavi del modello video " f"(es. {res.missing_keys[:5]})"
+            f"EgoVLP weights: {len(res.missing_keys)} keys of the video model missing " f"(e.g. {res.missing_keys[:5]})"
         )
     return {"missing": res.missing_keys, "unexpected": res.unexpected_keys, "ignored": other}
 
@@ -147,7 +149,7 @@ def normalize(frames_uint8: np.ndarray, mean: Sequence[float], std: Sequence[flo
 
 
 class TextEncoder:
-    """Text encoder for zero-shot.
+    """Text encoder for zero-shot (first pipeline, not used in the report).
 
     ``text_model = distilbert-base-uncased``: DistilBERT + ``txt_proj`` from the checkpoint (needs
     ``transformers`` and a download of the tokenizer and model).
@@ -168,12 +170,12 @@ class TextEncoder:
         hidden = self.model.config.hidden_size
         self.txt_proj = nn.Sequential(nn.ReLU(), nn.Linear(hidden, proj_dim))
         if sd is None:
-            raise ValueError("lo zero-shot reale richiede i pesi del checkpoint EgoVLP")
+            raise ValueError("the real zero-shot run needs the weights of the EgoVLP checkpoint")
         tm = {k[len("text_model.") :]: v for k, v in sd.items() if k.startswith("text_model.")}
         tp = {k[len("txt_proj.") :]: v for k, v in sd.items() if k.startswith("txt_proj.")}
         r1 = self.model.load_state_dict(tm, strict=False)
         r2 = self.txt_proj.load_state_dict(tp, strict=True)
-        log.info("testo: chiavi mancanti %d, inattese %d", len(r1.missing_keys), len(r1.unexpected_keys))
+        log.info("text: %d keys missing, %d unexpected", len(r1.missing_keys), len(r1.unexpected_keys))
         del r2
 
     def encode(self, texts: List[str]) -> np.ndarray:

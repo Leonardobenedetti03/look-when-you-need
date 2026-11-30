@@ -1,11 +1,13 @@
-"""Calibrator of the gate v2: from the score to the risk that CamFormer is wrong, r̂(z) = P(c0 = 0 | z).
+"""Calibrator of the gate (Section 3.4 of the report): from the score to the risk that CamFormer is wrong,
+r̂(z) = P(c0 = 0 | z), where c0 = 1 when CamFormer is right (η0 in the report).
 
 - ``platt``: r̂ = σ(a + b · logit(s)), two parameters (the default: stable with a few dozen errors);
 - ``isotonic``: isotonic regression on s (a step-wise variant).
 
-The conservative bound ``r_up`` is the 1 − δ quantile of r̂ over bootstrap refits that resample SESSIONS.
-Where errors are few the risk is uncertain, and ``r_up`` goes up. The calibrator is always fitted on
-out-of-sample scores (the level-2 cross-fitting), never on the takes it evaluates.
+The conservative risk ``r_up`` (r↑ in the report) is the 1 − δ quantile of r̂ over bootstrap refits that
+resample sessions, and it never goes below r̂. Where errors are few the risk is uncertain, and ``r_up`` goes up.
+The calibrator is always fitted on out-of-sample scores (the cross-fitting of step 2 in nested_cv.py), never on
+the takes it evaluates.
 """
 
 from __future__ import annotations
@@ -43,7 +45,7 @@ def _platt_fit(z: np.ndarray, e: np.ndarray, w: Optional[np.ndarray] = None) -> 
 class Calibrator:
     def __init__(self, method: str = "platt", n_boot: int = 200, delta: float = 0.1, seed: int = 0) -> None:
         if method not in ("platt", "isotonic"):
-            raise ValueError(f"calibrazione sconosciuta: {method!r} (platt | isotonic)")
+            raise ValueError(f"unknown calibration: {method!r} (platt | isotonic)")
         self.method, self.n_boot, self.delta, self.seed = method, int(n_boot), float(delta), int(seed)
         self.params: Tuple[float, float] = (0.0, 0.0)
         self.boot_params: Optional[np.ndarray] = None  # [B, 2] (platt)
@@ -63,7 +65,7 @@ class Calibrator:
         if self.method == "platt":
             self.params = fitted
             if fitted[1] < 0:
-                log.warning("calibratore: pendenza negativa (b = %.3f): lo score non ordina gli errori", fitted[1])
+                log.warning("calibrator: negative slope (b = %.3f): the score does not rank the errors", fitted[1])
         else:
             self.iso = fitted
         if self.n_boot > 0:

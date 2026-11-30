@@ -1,4 +1,4 @@
-"""Cascade curves and metrics (C12b, M09 and M14): ordering, costs, balanced accuracy, I(δ), thresholds from
+"""Cascade curves and metrics (evaluation/curves.py): ordering, costs, balanced accuracy, I(δ), thresholds from
 the budget. Only numpy and scikit-learn: no test needs torch."""
 
 import numpy as np
@@ -28,7 +28,7 @@ N_CLASSES = 4
 
 
 def _world(n_takes=120, per_take=3, seed=0):
-    """Takes with 4 classes (class 3 is rare: 2 takes), L0 at 55%, L1 at 90%, two clips per take."""
+    """Takes with 4 classes (class 3 is rare: 2 takes), CamFormer at 55%, EgoVLP at 90%, a few clips per take."""
     rng = np.random.default_rng(seed)
     lab_take = rng.integers(0, 3, n_takes)
     lab_take[:2] = 3

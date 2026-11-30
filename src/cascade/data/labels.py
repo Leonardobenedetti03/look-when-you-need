@@ -39,7 +39,7 @@ class Labels:
         try:
             return self.csv_tasks.index(task)
         except ValueError:
-            raise KeyError(f"task {task!r} non presente in labels.yaml ({list(self.csv_tasks)})") from None
+            raise KeyError(f"task {task!r} is not in labels.yaml ({list(self.csv_tasks)})") from None
 
     def task_to_index(self) -> Dict[str, int]:
         return {t: i for i, t in enumerate(self.csv_tasks)}
@@ -53,10 +53,10 @@ def load_labels(path: Path = LABELS_FILE) -> Labels:
     tasks = tuple(c.get("csv_task", c["name"]) for c in classes)
     kinds = tuple(c["kind"] for c in classes)
     if len(set(names)) != len(names) or len(set(tasks)) != len(tasks):
-        raise ValueError("labels.yaml: nomi o csv_task duplicati")
+        raise ValueError("labels.yaml: duplicate names or csv_task")
     bad = {k for k in kinds} - {PROCEDURAL, PHYSICAL}
     if bad:
-        raise ValueError(f"labels.yaml: kind non validi {bad}")
+        raise ValueError(f"labels.yaml: invalid kind {bad}")
     return Labels(names=names, csv_tasks=tasks, kinds=kinds)
 
 
@@ -65,11 +65,11 @@ def assert_class_order(found: Sequence[str], labels: Labels, *, where: str = "")
     found = tuple(found)
     if found != labels.names:
         raise ValueError(
-            f"ordine delle classi incoerente{' in ' + where if where else ''}: "
-            f"trovato {list(found)}, atteso {list(labels.names)}"
+            f"inconsistent class order{' in ' + where if where else ''}: "
+            f"found {list(found)}, expected {list(labels.names)}"
         )
 
 
 def assert_num_classes(arr: np.ndarray, labels: Labels, *, where: str = "") -> None:
     if arr.ndim != 2 or arr.shape[1] != labels.num_classes:
-        raise ValueError(f"{where}: attesa shape [N, {labels.num_classes}], trovata {arr.shape}")
+        raise ValueError(f"{where}: expected shape [N, {labels.num_classes}], found {arr.shape}")

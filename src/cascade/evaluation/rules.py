@@ -1,20 +1,20 @@
-"""Decision rules of the gate v2. All of them are set on calibration data (out-of-sample scores of the outer
-train) and then applied, frozen, to the outer fold.
+"""Decision rules of the gate (Sections 3.2 and 3.4 of the report). All of them are set on calibration data
+(out-of-sample scores of the outer train) and then applied, frozen, to the outer fold.
 
-- ``cost`` (β): escalate if the risk (``r_up``, or ``r_hat`` in the variant) is ≥ β. β is the price of one
-  EgoVLP call measured in errors: 1/β calls for each error avoided. The threshold is β itself, it is not
-  chosen on the data.
+- ``cost`` (β): escalate if the risk (``r_up``, r↑ in the report, or ``r_hat`` in the ``cost_hat`` variant) is
+  ≥ β. β is the price of one EgoVLP call measured in errors: 1/β calls for each error avoided. The threshold is
+  β itself, it is not chosen on the data.
 - ``risk`` (α, δ): CamFormer keeps the largest coverage for which the Clopper-Pearson upper bound on the error
   of the kept takes is ≤ α. The candidate coverages are a fixed grid of G values (1/G, 2/G, ..., 1), and each
   one is tested at level 1 − δ/G (Bonferroni), so the guarantee holds whichever coverage is chosen (selective
   classification with a guarantee, Geifman and El-Yaniv 2017, with the correction for choosing on the grid).
   A fixed sequence starting from the smallest coverage does not work here: with few kept takes the bound is
   wide, and the sequence would stop at once.
-- ``acc_target`` (e_max): the smallest escalation share whose let-through errors are ≤ e_max · n (like
-  ``within_pts`` in v1, assuming EgoVLP is right on the escalated takes). A reference, with no guarantee.
-- ``budget`` (ρ): escalate the share ρ of takes with the highest score.
+- ``acc_target`` (e_max): the smallest escalation share whose let-through errors are ≤ e_max · n
+  (assuming EgoVLP is right on the escalated takes). A reference, with no guarantee, not used in the report.
+- ``budget`` (ρ): escalate the share ρ of takes with the highest score (also not used in the report).
 
-Thresholds on s mean "escalate if s > λ"; ``-inf`` = everything to EgoVLP, ``inf`` = nothing.
+A threshold t on the score s means "escalate if s > t"; ``-inf`` sends everything to EgoVLP, ``inf`` nothing.
 """
 
 from __future__ import annotations
@@ -92,4 +92,4 @@ def escalate(rule: str, value: float, s: np.ndarray, r_hat: np.ndarray, r_up: np
         return np.asarray(r_hat) >= value
     if rule in ("risk", "acc_target", "budget"):
         return np.asarray(s) > threshold
-    raise ValueError(f"regola sconosciuta: {rule!r}")
+    raise ValueError(f"unknown rule: {rule!r}")

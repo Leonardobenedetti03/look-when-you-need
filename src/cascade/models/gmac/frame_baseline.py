@@ -1,10 +1,11 @@
-"""L½: a classifier on a single low-resolution frame (the "one frame" baseline, B1).
+"""A classifier on a single low-resolution frame (the "one frame" baseline of our first pipeline).
 
-The 8 scenarios happen in 8 different kinds of places, so one small frame might be enough. To measure this we
-use torchvision's MobileNetV3-Small, frozen, with the features after average pooling (576 dimensions) and a
-linear head per fold (same protocol as the L1 heads, stage 28).
+Not used in the report: ``scripts/02_count_gmac.py`` counts it only if ``frame_baseline.enabled`` is true (off by
+default). The idea was that the scenarios happen in different kinds of places, so one small frame might be enough.
+It uses torchvision's MobileNetV3-Small, frozen, with the features after average pooling (576 dimensions) and a
+linear head per fold.
 
-- Input: frame ``frame_baseline.frame_index`` of the 16 extracted by stage 10 (already ``CenterCrop`` +
+- Input: frame ``frame_baseline.frame_index`` of the 16 extracted per clip (already ``CenterCrop`` +
   ``Resize(224)``), resized to ``frame_baseline.size`` (112) with antialias, ImageNet normalisation (the one
   of the torchvision weights).
 - Weights: from a local file (``paths.frame_baseline_ckpt``, torchvision ``mobilenet_v3_small``
@@ -32,9 +33,9 @@ def build_frame_model(arch: str = "mobilenet_v3_small"):
     try:
         from torchvision import models
     except ImportError as e:  # pragma: no cover - depends on the environment
-        raise ImportError("frame_baseline richiede torchvision (env/requirements.txt)") from e
+        raise ImportError("frame_baseline needs torchvision (env/requirements.txt)") from e
     if arch != "mobilenet_v3_small":
-        raise ValueError(f"frame_baseline.arch non supportata: {arch!r}")
+        raise ValueError(f"unsupported frame_baseline.arch: {arch!r}")
     net = models.mobilenet_v3_small(weights=None)
 
     class FrameFeatures(nn.Module):
@@ -60,7 +61,7 @@ def load_frame_weights(model, ckpt: Path) -> None:
     sd = {k[len("module.") :] if k.startswith("module.") else k: v for k, v in sd.items()}
     res = model.load_state_dict({k: v for k, v in sd.items() if k.startswith("features.")}, strict=False)
     if res.missing_keys:
-        raise RuntimeError(f"{ckpt}: mancano {len(res.missing_keys)} pesi del backbone (es. {res.missing_keys[:3]})")
+        raise RuntimeError(f"{ckpt}: {len(res.missing_keys)} backbone weights missing (e.g. {res.missing_keys[:3]})")
 
 
 def preprocess_single(frames_uint8: np.ndarray, size: int):

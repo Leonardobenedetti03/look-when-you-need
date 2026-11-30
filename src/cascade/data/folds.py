@@ -1,4 +1,4 @@
-"""Folds for the gate v2: stratified by class and grouped by session, so no session is split across folds."""
+"""Folds for the nested CV: stratified by class and grouped by session, so no session is split across folds."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ def session_folds(y: np.ndarray, sessions: np.ndarray, n_folds: int, seed: int) 
     groups = np.asarray(sessions).astype(str)
     n_groups = len(np.unique(groups))
     if n_groups < n_folds:
-        raise ValueError(f"{n_groups} sessioni per {n_folds} fold")
+        raise ValueError(f"{n_groups} sessions for {n_folds} folds")
     fold = np.full(len(y), -1, dtype=int)
     cv = StratifiedGroupKFold(n_splits=n_folds, shuffle=True, random_state=int(seed))
     with warnings.catch_warnings():
@@ -27,7 +27,7 @@ def session_folds(y: np.ndarray, sessions: np.ndarray, n_folds: int, seed: int) 
         for k, (_, te) in enumerate(cv.split(np.zeros(len(y)), y, groups)):
             fold[te] = k
     if (fold < 0).any():
-        raise RuntimeError("take senza fold")
+        raise RuntimeError("takes without a fold")
     return fold
 
 
@@ -39,4 +39,4 @@ def check_grouping(fold: np.ndarray, sessions: np.ndarray) -> None:
         per.setdefault(g, set()).add(int(f))
     bad = [g for g, fs in per.items() if len(fs) > 1]
     if bad:
-        raise RuntimeError(f"sessioni in più fold: {bad[:5]}")
+        raise RuntimeError(f"sessions in more than one fold: {bad[:5]}")

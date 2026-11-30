@@ -2,7 +2,7 @@
 # hpc/input_variants.sbatch - run by hpc/input_variants.sh. The candidates never use the test (no --eval-test).
 #SBATCH --open-mode=append
 set -eo pipefail
-cd "${SLURM_SUBMIT_DIR:?lanciare con hpc/input_variants.sh}"
+cd "${SLURM_SUBMIT_DIR:?start it with hpc/input_variants.sh}"
 source hpc/features_env.sh
 source "$VENV/bin/activate"
 set -u
@@ -23,4 +23,4 @@ for pose in id flip; do
 done
 export SCENARIO_RUN_DIR="$BASE/select"
 python scripts/01_extract_features.py select --config "$CFG" --candidates "${cands[@]}"
-echo "[$(date -u +%FT%TZ)] fine: vedi $BASE/select/selection.json"
+echo "[$(date -u +%FT%TZ)] done: see $BASE/select/selection.json"

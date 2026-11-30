@@ -24,7 +24,7 @@ def compute_windows(duration_s: float, length_s: float, n_windows: int = 1, plac
         mid = duration_s / 2.0
         centers = [mid + (i - (n_windows - 1) / 2.0) * length_s for i in range(n_windows)]
     else:
-        raise ValueError(f"window.placement sconosciuto: {placement!r}")
+        raise ValueError(f"unknown window.placement: {placement!r}")
     out = []
     for c in centers:
         start = min(max(c - length_s / 2.0, 0.0), duration_s - length_s)

@@ -60,8 +60,8 @@ def is_done(run_dir: Path, stage: str, key: str, outputs: Iterable[Path], overwr
     info = json.loads(marker.read_text())
     if info.get("key") != key:
         raise StageConflict(
-            f"{stage}: già eseguito con un'altra config (hash {info.get('key')} invece di {key}). "
-            "Usa --overwrite per rifarlo, o un altro run_dir."
+            f"{stage}: already run with another config (hash {info.get('key')} instead of {key}). "
+            "Use --overwrite to redo it, or another run_dir."
         )
     return all(Path(p).exists() for p in outputs)
 
@@ -73,5 +73,5 @@ def mark_done(run_dir: Path, stage: str, key: str, extra: dict = None) -> None:
 def require(run_dir: Path, stage: str) -> dict:
     marker = Path(run_dir) / "_done" / f"{stage}.json"
     if not marker.exists():
-        raise RuntimeError(f"manca lo stadio {stage!r}: lancialo prima (python -m scenario {stage})")
+        raise RuntimeError(f"missing stage {stage!r}: run it first (python scripts/01_extract_features.py {stage})")
     return json.loads(marker.read_text())

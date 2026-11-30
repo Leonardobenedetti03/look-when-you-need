@@ -1,24 +1,24 @@
-# Gate v2 (N37, stage 56): nested CV by session on all the scenario_preds takes.
-# All the values below were fixed in the decision log (N37) BEFORE the run, and not changed afterwards.
+# Nested CV of step 3 (scripts/03_nested_cv.py): by session, on all the takes of step 1.
+# We fixed every value below in the decision log (N37) before the first run, and did not change them afterwards.
 # The run in the report adds configs/gate_v2_n38_cal.yaml on top of this file.
 gate_v2:
-  outer_folds: 5          # level 3: each take is evaluated by models that have not seen its session
-  inner_folds: 5          # level 1: out-of-sample CamFormer predictions the gate is trained on
-  gate_folds: 5           # level 2: cross-fitting of gate, calibrator and thresholds
+  outer_folds: 5          # step 3: each take is evaluated by models that have not seen its session
+  inner_folds: 5          # step 1: out-of-sample CamFormer predictions the gate is trained on
+  gate_folds: 5           # step 2: cross-fitting of gate, calibrator and thresholds
   repeats: [0, 1, 2]      # different outer partitions; decisions averaged per take
   outer_l0: refit         # refit | inner_mean (aligned with the predictions the gate is trained on)
-  heads:                  # as in the official_v2 head (scenario_preds/configs/default.yaml, now configs/features.yaml)
+  heads:                  # as the heads of step 1 (configs/features.yaml)
     Cs: [0.001, 0.01, 0.1, 1.0, 10.0, 100.0]
     inner_cv: 3
     max_iter: 3000
     class_weight: balanced
-  scorers: [thr_maxprob, logreg_A, logreg_AC, logreg_ABC, lgbm_ABC, class_rule]  # lgbm_ABC: secondary (continuity with v1), not in the comparisons
+  scorers: [thr_maxprob, logreg_A, logreg_AC, logreg_ABC, lgbm_ABC, class_rule]  # lgbm_ABC: secondary, not in the comparisons
   primary_scorer: thr_maxprob
   logreg_Cs: [0.001, 0.01, 0.1, 1.0, 10.0]
   logreg_inner_cv: 3
   reliability_alpha: 1.0
-  reliability_folds: 5     # N38: reliability of the fit rows computed out of fold by session (fix of error 1)
-  calibration_population: all  # N38: all = as in run 772601; pretrain_unseen = configs/gate_v2_n38_cal.yaml
+  reliability_folds: 5     # reliability of the fit rows computed out of fold by session (decision log, N38)
+  calibration_population: all  # all = the pre-registered run; pretrain_unseen = gate_v2_n38_cal.yaml
   calibration_min_errors: 10
   calibration: platt      # platt | isotonic
   calibration_boot: 200   # session bootstrap of the calibrator (r_up)
@@ -26,10 +26,10 @@ gate_v2:
   betas: [0.01, 0.02, 0.05, 0.10, 0.20]  # cost rule: 100, 50, 20, 10, 5 EgoVLP calls per error avoided
   alphas: [0.02, 0.05, 0.10]          # risk rule: maximum error among the takes left to CamFormer
   risk_grid: 20                       # candidate coverages (Bonferroni over 20)
-  max_error_rates: [0.01]             # like within_pts in v1 (a reference)
+  max_error_rates: [0.01]             # acc_target rule, a reference not used in the report
   budgets: [0.1, 0.2, 0.3]
   primary_rule: cost
-  primary_param: 0.05    # only the summary point: the result is the curve over all β (N37)
+  primary_param: 0.05    # only the summary point: the result is the curve over all β
   subsets: [all, pretrain_unseen, pretrain_seen, official_eval]
   primary_subset: pretrain_unseen     # takes not seen in CamFormer's pre-training
   comparisons:                        # pre-registered pairs A − B, Holm correction
@@ -39,6 +39,6 @@ gate_v2:
     - [thr_maxprob, class_rule]       # per-take decision against per-class rule
   bootstrap: 1000
   bootstrap_seed: 0
-  gmacs_per_window: {L0: 0.121627, L1: 92.430496}   # stage 40 of scenario_v1 (operating_point.csv / 5 windows)
+  gmacs_per_window: {L0: 0.121627, L1: 92.430496}   # measured on the cluster (operating_point.csv of the first evaluation / 5)
   extra_gmacs_L0: [0.0]   # sensitivity: trajectory cost per window (not measured)
   extra_gmacs_L1: [0.0]   # sensitivity: frame decoding cost per window (not measured)

@@ -46,7 +46,7 @@ def test_load_weights_module_prefix_and_text_ignored():
 
 def test_missing_video_key_is_error():
     sd = {k: v for k, v in build_video_model(_arch()).state_dict().items() if not k.startswith("vid_proj")}
-    with pytest.raises(RuntimeError, match="mancano"):
+    with pytest.raises(RuntimeError, match="missing"):
         load_video_weights(build_video_model(_arch()), sd)
 
 
@@ -83,7 +83,7 @@ def _real_ckpt():
     return Path(root) / "data" / "checkpoints" / "egovlp" / "egovlp.pth" if root else None
 
 
-@pytest.mark.skipif(not (_real_ckpt() and _real_ckpt().exists()), reason="checkpoint EgoVLP reale assente")
+@pytest.mark.skipif(not (_real_ckpt() and _real_ckpt().exists()), reason="real EgoVLP checkpoint missing")
 def test_real_checkpoint_loads():
     from src.cascade.models.gmac.egovlp import load_state
 
@@ -92,7 +92,7 @@ def test_real_checkpoint_loads():
 
 def test_load_state_ignores_classes_missing_from_the_path(tmp_path, monkeypatch):
     """The real checkpoint contains a ``parse_config.ConfigParser`` from the EgoVLP repository (an error we hit on
-    the cluster on 16/11): ``load_state`` must return the ``state_dict`` even without that module."""
+    the cluster): ``load_state`` must return the ``state_dict`` even without that module."""
     import sys
     import types
 

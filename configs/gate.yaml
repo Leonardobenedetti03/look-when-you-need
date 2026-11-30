@@ -1,7 +1,7 @@
-# Gate v1 and its evaluation (first pipeline, now in the development history). The gate v2 of the report is
-# configured in gate_v2.yaml. Features only from L0 and the trajectory.
-# Families (blueprint 5.2): references, selective (thr_*), learned on y (logreg_*, lgbm_*) and
-# compare_* (CompareConfidence, M06). There are no ridge_*, lgbmreg_* or bayes_* (note N16).
+# The gate of our first pipeline and its evaluation (tag archive/development). The gate in the report is
+# configured in gate_v2.yaml and does not read this section.
+# Features only from CamFormer and the trajectory. Families: references, selective (thr_*), learned on y
+# (logreg_*, lgbm_*) and compare_* (CompareConfidence).
 gate:
   reliability_alpha: 1.0         # Laplace smoothing of the per-class precision (feature B)
   emb_pca_dim: 16
@@ -22,7 +22,7 @@ gate:
   reference: []                  # gate used for the cascade in the per-class tables (empty = best on val)
   logreg_Cs: [0.001, 0.01, 0.1, 1.0, 10.0]
   logreg_inner_cv: 3
-  logreg_class_weight: balanced  # y = 1 is rare: balanced weights (ablation: configs/ablations/gate_weights.yaml, now archived)
+  logreg_class_weight: balanced  # y = 1 is rare: balanced weights
   lgbm:
     num_leaves: 15
     min_child_samples: 20        # = min_data_in_leaf
@@ -41,18 +41,17 @@ gate:
   budgets: [0.25, 0.5]           # fractions of the cost of always_L1
   within_pts: 0.01               # "within 1 point of always_L1"
   improvement_deltas: [0.0, 0.01]  # I(δ) = C_L1 / C(r*_δ): lowest cost to stay within δ of always_L1
-  bacc_min_takes: 1              # balanced accuracy: a class leaves only with 0 takes in the split (N28)
+  bacc_min_takes: 1              # balanced accuracy: a class leaves only with 0 takes in the split
   transfer_budgets: [0.25, 0.5]  # RQ1: threshold chosen on val for these budgets, applied to test
   operating_budget: 0.5          # operating point when operating_rule = budget
-  # Operating point chosen on val (N28): within_pts = smallest escalation share with accuracy on val
+  # Operating point chosen on val: within_pts = smallest escalation share with accuracy on val
   # >= accuracy of always_L1 on val − within_pts; budget = cost <= operating_budget × cost of always_L1.
   operating_rule: within_pts
   bootstrap: 1000
   bootstrap_seed: 0
-  # N37: bootstrap unit and groups of the gates' inner CV (take | session). The default, take, is the same as
-  # the scenario_v1 run (N33, N34), which stays reproducible this way. The per-session version was turned on
-  # with --config configs/hpc/gate_v1_session.yaml (now archived); the gate v2 (stage 56) always works by session.
+  # Bootstrap unit and groups of the gates' inner CV (take | session). The default, take, is what our first
+  # evaluation used, so it stays reproducible. The nested CV of the report always works by session.
   bootstrap_unit: take
   inner_cv_groups: take
-  # CompareConfidence (M06): P(c1 = 1 | z) with logistic regression, no class weights
+  # CompareConfidence: P(c1 = 1 | z) with logistic regression, no class weights
   compare: {Cs: [0.001, 0.01, 0.1, 1.0, 10.0], inner_cv: 3}
